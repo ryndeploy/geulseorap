@@ -13,6 +13,8 @@ export type Settings = {
   trashAutoEmpty: boolean; // 30일 지난 휴지통 글 저절로 지우기
   sideList: boolean; // 쓰기 화면 왼쪽 화 목록 열어 두기
   sideNote: boolean; // 쓰기 화면 오른쪽 메모 열어 두기
+  focusGoal: number; // 집중 모드에서 한 번에 쓸 목표 글자 수
+  focusDim: boolean; // 집중 모드에서 쓰는 문단만 밝게
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -23,6 +25,8 @@ export const DEFAULT_SETTINGS: Settings = {
   trashAutoEmpty: true,
   sideList: false,
   sideNote: false,
+  focusGoal: 1000,
+  focusDim: true,
 };
 
 export const AUTOSAVE_LABEL: Record<AutosaveMode, string> = {
@@ -44,6 +48,8 @@ export function readSettings(): Settings {
     if (!(s.autosave in AUTOSAVE_LABEL)) s.autosave = "pause";
     s.sideList = s.sideList === true;
     s.sideNote = s.sideNote === true;
+    s.focusGoal = Math.min(100000, Math.max(100, Math.round(Number(s.focusGoal) || 1000)));
+    s.focusDim = s.focusDim !== false;
     return s;
   } catch {
     return DEFAULT_SETTINGS;

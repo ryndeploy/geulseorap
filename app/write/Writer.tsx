@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState, type ChainedCommands, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
-import { Placeholder } from "@tiptap/extensions";
+import { Focus, Placeholder } from "@tiptap/extensions";
 import {
   addChapter,
   chaptersOf,
@@ -32,6 +32,8 @@ import { NumberChip } from "./NumberChip";
 import { FONTS, findFont } from "./fonts";
 import { useStorage } from "../components/StorageContext";
 import { VersionPanel } from "./VersionPanel";
+import { PreviewPanel } from "./PreviewPanel";
+import { FocusBar } from "./FocusBar";
 
 const BACK_HREF: Record<string, string> = { short: "/short/", ssul: "/ssul/", memo: "/memo/", long: "/long/", chapter: "/long/" };
 const BACK_LABEL: Record<string, string> = { short: "단편", ssul: "썰", memo: "메모장", long: "장편", chapter: "장편" };
@@ -72,6 +74,9 @@ export function Writer() {
   const loadedId = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [historyAt, setHistoryAt] = useState<number | null>(null); // 버전 기록을 연 때(열려 있지 않으면 null)
+  const [preview, setPreview] = useState<string | null>(null); // 미리보기로 보는 글(닫혀 있으면 null)
+  const [focus, setFocus] = useState<{ at: number; base: number } | null>(null); // 집중 모드를 켠 때와 그때 글자 수
+  const wasFull = useRef(false);
 
   const editor = useEditor(
     {
@@ -83,6 +88,7 @@ export function Writer() {
         FontFamily,
         FontSize,
         ParagraphFormatExtension,
+        Focus.configure({ className: "has-focus", mode: "shallowest" }),
         Placeholder.configure({
           placeholder: () => (manual ? "여기에 쓰고 저장 버튼이나 Ctrl+S로 저장해요." : "여기에 쓰면 이 브라우저에 자동으로 저장돼요."),
         }),
@@ -223,6 +229,33 @@ export function Writer() {
     };
   }, []);
 
+  // 집중 모드 끄기. 전체 화면이었다면 같이 빠져나와요.
+  const exitFocus = useCallback(() => {
+    setFocus(null);
+    wasFull.current = false;
+    if (typeof document !== "undefined" && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }, []);
+  const closePreview = useCallback(() => setPreview(null), []);
+
+  // 집중 모드에서는 Esc로 나가요. 브라우저 전체 화면을 Esc로 끈 경우에도 같이 나가요.
+  const focusOn = focus !== null;
+  useEffect(() => {
+    if (!focusOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) exitFocus();
+    };
+    const onFull = () => {
+      if (document.fullscreenElement) wasFull.current = true;
+      else if (wasFull.current) exitFocus();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFull);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFull);
+    };
+  }, [focusOn, exitFocus]);
+
   const go = async (href: string) => {
     if (manual && dirty.current && !window.confirm("저장하지 않은 글이 있어요. 저장하지 않고 나갈까요?")) return;
     if (!manual) await saveRef.current();
@@ -326,9 +359,20 @@ export function Writer() {
   };
   const showNote = settings.sideNote;
   const noteCount = (note.trim() ? 1 : 0) + (work && workNote.trim() ? 1 : 0) + attached.length;
+  const countNow = settings.countSpaces ? withSpaces : noSpaces;
+  const openPreview = () => setPreview(editor && !editor.isEmpty ? editor.getHTML() : "");
+  const enterFocus = () => {
+    setFocus({ at: Date.now(), base: countNow });
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    editor?.commands.focus();
+  };
+  const saveLabel = unsaved ? (manual ? "저장 안 됨" : "쓰는 중") : savedAt === "saving" ? "저장 중" : "저장됨";
 
   return (
-    <div className="editor" style={{ "--zoom": settings.zoom / 100 } as React.CSSProperties}>
+    <div
+      className={`editor${focus ? " focus" : ""}${focus && settings.focusDim ? " dim" : ""}`}
+      style={{ "--zoom": settings.zoom / 100 } as React.CSSProperties}
+    >
       <div className="ed-head">
       <header className="ed-top">
         <Link
@@ -379,6 +423,12 @@ export function Writer() {
         </div>
 
         <div className="ed-save">
+          <button className="small hide-narrow" onClick={openPreview} title="읽는 사람 눈으로 보기">
+            미리보기
+          </button>
+          <button className="small hide-narrow" onClick={enterFocus} title="도구를 숨기고 글만 보기">
+            집중
+          </button>
           <button
             className={showNote ? "small side-toggle on" : "small side-toggle"}
             aria-pressed={showNote}
@@ -409,6 +459,8 @@ export function Writer() {
           </button>
           <MoreMenu
             items={[
+              { label: "미리보기", onClick: openPreview },
+              { label: "집중 모드", onClick: enterFocus },
               { label: "버전 기록 보기", onClick: openHistory },
               { label: work ? "이 화를 휴지통으로" : "휴지통으로 버리기", onClick: () => throwAway("item"), danger: true },
               { label: "작품 전체를 휴지통으로", onClick: () => throwAway("work"), danger: true, hidden: !work },
@@ -475,6 +527,21 @@ export function Writer() {
       ) : null}
       </div>
 
+      {preview !== null ? (
+        <PreviewPanel title={title} html={preview} chars={countNow} onClose={closePreview} say={say} />
+      ) : null}
+      {focus ? (
+        <FocusBar
+          written={Math.max(0, countNow - focus.base)}
+          goal={settings.focusGoal}
+          setGoal={(n) => update({ focusGoal: n })}
+          startedAt={focus.at}
+          saveLabel={saveLabel}
+          dim={settings.focusDim}
+          setDim={(v) => update({ focusDim: v })}
+          onExit={exitFocus}
+        />
+      ) : null}
       {historyAt !== null ? (
         <VersionPanel
           itemId={item.id}
