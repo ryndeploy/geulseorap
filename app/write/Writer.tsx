@@ -281,6 +281,13 @@ export function Writer() {
     ? all.filter((i): i is Piece => i.kind === "memo" && !i.trashedAt && i.attachedTo === work.id)
     : [];
   const showList = !!work && settings.sideList;
+  // 좁은 화면에서는 두 칸이 겹치니 하나를 열면 다른 하나는 닫아요.
+  const toggleSide = (key: "sideList" | "sideNote") => {
+    const open = !settings[key];
+    const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 1100px)").matches;
+    if (open && narrow) update({ [key]: true, [key === "sideList" ? "sideNote" : "sideList"]: false });
+    else update({ [key]: open });
+  };
   const showNote = settings.sideNote;
   const noteCount = (note.trim() ? 1 : 0) + (work && workNote.trim() ? 1 : 0) + attached.length;
 
@@ -302,7 +309,7 @@ export function Writer() {
           <button
             className={showList ? "small side-toggle on" : "small side-toggle"}
             aria-pressed={showList}
-            onClick={() => update({ sideList: !settings.sideList })}
+            onClick={() => toggleSide("sideList")}
             title="화 목록 열고 닫기"
           >
             목록
@@ -339,7 +346,7 @@ export function Writer() {
           <button
             className={showNote ? "small side-toggle on" : "small side-toggle"}
             aria-pressed={showNote}
-            onClick={() => update({ sideNote: !settings.sideNote })}
+            onClick={() => toggleSide("sideNote")}
             title="메모 열고 닫기"
           >
             메모{noteCount ? <span className="side-badge">{noteCount}</span> : null}
