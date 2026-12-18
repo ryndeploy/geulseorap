@@ -283,10 +283,11 @@ export function Writer() {
   const showList = !!work && settings.sideList;
   // 좁은 화면에서는 두 칸이 겹치니 하나를 열면 다른 하나는 닫아요.
   const toggleSide = (key: "sideList" | "sideNote") => {
-    const open = !settings[key];
+    const other = key === "sideList" ? "sideNote" : "sideList";
     const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 1100px)").matches;
-    if (open && narrow) update({ [key]: true, [key === "sideList" ? "sideNote" : "sideList"]: false });
-    else update({ [key]: open });
+    // 좁은 화면에서 다른 칸이 위를 덮고 있으면, 누른 칸을 앞으로 꺼내요.
+    if (narrow && (!settings[key] || settings[other])) update({ [key]: true, [other]: false });
+    else update({ [key]: !settings[key] });
   };
   const showNote = settings.sideNote;
   const noteCount = (note.trim() ? 1 : 0) + (work && workNote.trim() ? 1 : 0) + attached.length;
