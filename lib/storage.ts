@@ -26,7 +26,8 @@ export type Chapter = Base & {
   workId: string;
   trashedFrom?: { partId: string; index: number };
 };
-export type Piece = Base & { kind: PieceKind; tags: string[] };
+// 메모는 작품에 붙여 둘 수 있어요(attachedTo = 작품 id).
+export type Piece = Base & { kind: PieceKind; tags: string[]; attachedTo?: string };
 export type Item = Work | Chapter | Piece;
 
 export type Version = {
@@ -373,6 +374,95 @@ export async function moveChapter(workId: string, chapterId: string, toPartId: s
   const at = Math.max(0, Math.min(toIndex, target.chapterIds.length));
   target.chapterIds.splice(at, 0, chapterId);
   await putQuiet({ ...work, parts, updatedAt: Date.now() });
+}
+
+// 부의 순서를 바꿔요.
+export async function movePart(workId: string, partId: string, toIndex: number) {
+  const work = await getWork(workId);
+  const part = work.parts.find((p) => p.id === partId);
+  if (!part) throw new StorageError("부를 찾지 못했어요.");
+  const parts = work.parts.filter((p) => p.id !== partId);
+  parts.splice(Math.max(0, Math.min(toIndex, parts.length)), 0, part);
+  await putQuiet({ ...work, parts, updatedAt: Date.now() });
+}
+
+// 태그는 앞뒤 빈칸과 #을 떼고, 겹치는 것은 하나만 남겨요.
+export function cleanTags(tags: string[]): string[] {
+  const out: string[] = [];
+  for (const t of tags) {
+    const v = t.trim().replace(/^#+/, "").trim();
+    if (v && !out.includes(v)) out.push(v.slice(0, 30));
+  }
+  return out.slice(0, 20);
+}
+
+// 썰이나 메모를 단편으로(또는 다른 종류로) 바꿔요. 같은 글 그대로라서 버전 기록도 그대로예요.
+export async function changePieceKind(id: string, kind: PieceKind) {
+  const item = await getItem(id);
+  if (!item || (item.kind !== "short" && item.kind !== "ssul" && item.kind !== "memo")) {
+    throw new StorageError("글을 찾지 못했어요.");
+  }
+  const next: Piece = { ...item, kind, updatedAt: Date.now() };
+  if (kind !== "memo") delete next.attachedTo;
+  await putQuiet(next);
+}
+
+// 썰(이나 단편, 메모)을 장편의 화로 옮겨요. workId를 안 주면 그 글 이름으로 새 작품을 만들어요.
+// 같은 글을 화로 바꾸는 것이라 버전 기록도 그대로 따라가요. 돌려주는 값은 작품 id예요.
+export async function pieceToChapter(id: string, workId?: string, partId?: string): Promise<string> {
+  const item = await getItem(id);
+  if (!item || (item.kind !== "short" && item.kind !== "ssul" && item.kind !== "memo")) {
+    throw new StorageError("글을 찾지 못했어요.");
+  }
+  const now = Date.now();
+  const chapter: Chapter = {
+    id: item.id,
+    kind: "chapter",
+    title: item.title,
+    body: item.body,
+    note: item.note,
+    createdAt: item.createdAt,
+    updatedAt: now,
+    workId: "",
+  };
+  if (!workId) {
+    const w = blank(item.title || "제목 없는 작품");
+    const work: Work = {
+      ...w,
+      kind: "long",
+      parts: [{ id: newId(), title: "1부", chapterIds: [item.id] }],
+      lastChapterId: item.id,
+    };
+    await putQuiet({ ...chapter, workId: work.id }, work);
+    return work.id;
+  }
+  const work = await getWork(workId);
+  if (work.trashedAt) throw new StorageError("휴지통에 있는 작품으로는 옮길 수 없어요.");
+  const target = work.parts.find((p) => p.id === partId) ?? work.parts[work.parts.length - 1];
+  const parts = work.parts.map((p) => (p.id === target.id ? { ...p, chapterIds: [...p.chapterIds, item.id] } : p));
+  await putQuiet({ ...chapter, workId }, { ...work, parts, updatedAt: now });
+  return workId;
+}
+
+// 메모를 작품에 붙이거나(workId) 떼요(undefined).
+export async function attachMemo(id: string, workId?: string) {
+  const item = await getItem(id);
+  if (!item || item.kind !== "memo") throw new StorageError("메모를 찾지 못했어요.");
+  const next: Piece = { ...item, updatedAt: Date.now() };
+  if (workId) next.attachedTo = workId;
+  else delete next.attachedTo;
+  await putQuiet(next);
+}
+
+// 작품 이름, 작품 소개, 글 이름, 태그처럼 본문이 아닌 것을 고쳐요. 버전 기록은 안 남겨요.
+export async function updateDetails(id: string, patch: { title?: string; body?: string; tags?: string[] }) {
+  const item = await getItem(id);
+  if (!item) throw new StorageError("글을 찾지 못했어요.");
+  const next = { ...item, updatedAt: Date.now() } as Item;
+  if (patch.title !== undefined) next.title = patch.title.trim() || item.title;
+  if (patch.body !== undefined && item.kind === "long") next.body = patch.body;
+  if (patch.tags !== undefined && "tags" in next) next.tags = cleanTags(patch.tags);
+  await putQuiet(next);
 }
 
 // ---- 휴지통 ----

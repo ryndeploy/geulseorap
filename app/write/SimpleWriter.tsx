@@ -9,6 +9,9 @@ import { charsLabel, timeLabel } from "../components/format";
 import { countChars, useSettings } from "../components/Settings";
 import { useStorage } from "../components/StorageContext";
 
+const BACK_HREF: Record<string, string> = { short: "/short/", ssul: "/ssul/", memo: "/memo/", long: "/long/", chapter: "/long/" };
+const BACK_LABEL: Record<string, string> = { short: "단편", ssul: "썰", memo: "메모장", long: "장편", chapter: "장편" };
+
 type Loaded = { item: Item; work?: Work; all: Item[] };
 
 export function SimpleWriter() {
@@ -138,7 +141,7 @@ export function SimpleWriter() {
     await trashItem(data.item.id);
     await refresh();
     say("휴지통으로 옮겼어요. 휴지통에서 되살릴 수 있어요.");
-    router.push("/");
+    router.push(data.work ? `/long/work/?id=${encodeURIComponent(data.work.id)}` : "/");
   };
 
   if (data === null) return <main className="page"><p className="hint">글을 여는 중이에요.</p></main>;
@@ -153,13 +156,14 @@ export function SimpleWriter() {
   }
 
   const { item, work, all } = data;
+  const backHref = work ? `/long/work/?id=${encodeURIComponent(work.id)}` : BACK_HREF[item.kind];
   const groups = work ? chaptersOf(work, all) : [];
 
   return (
     <main className="page writer">
       <div className="writer-top">
-        <Link href="/" className="small-link" onClick={leave("/")}>
-          ← 홈
+        <Link href={backHref} className="small-link" onClick={leave(backHref)}>
+          {work ? "← 작품" : `← ${BACK_LABEL[item.kind]}`}
         </Link>
         <span className="writer-tools">
           <span className="hint">{unsaved ? "저장 안 됨" : status}</span>
