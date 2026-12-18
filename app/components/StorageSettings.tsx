@@ -11,7 +11,7 @@ import {
   setMeta,
   type Backup,
 } from "@/lib/storage";
-import { dateLabel, sizeLabel, timeLabel } from "./useDrawer";
+import { dateLabel, sizeLabel, timeLabel } from "./format";
 
 export function StorageSettings({
   itemCount,

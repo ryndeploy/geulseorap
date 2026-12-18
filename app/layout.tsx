@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Shell } from "./components/Shell";
+import { themeScript } from "./components/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,8 +10,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko">
-      <body>{children}</body>
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>
+        <Shell>{children}</Shell>
+      </body>
     </html>
   );
 }
