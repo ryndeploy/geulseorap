@@ -1608,6 +1608,10 @@ button.add-line {
   gap: 8px;
 }
 
+.ed-where .kind {
+  align-self: center;
+  line-height: 1.5;
+}
 .ed-work {
   font-weight: 600;
   font-size: 14px;
@@ -1714,11 +1718,8 @@ button.add-line {
   gap: 2px;
 }
 
-.tool-size-num {
-  min-width: 26px;
-  text-align: center;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
+.tool-size .num-chip {
+  min-width: 52px;
 }
 
 /* 책상 위의 종이. 확대하면 종이가 같이 커져요. */
@@ -2055,85 +2056,214 @@ button.add-line {
   font-size: 13px;
 }
 
-.para-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  font-size: 14px;
-}
-
-.para-form fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.para-form legend {
-  margin-bottom: 6px;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.para-aligns {
-  display: flex;
-  gap: 4px;
-}
-
-.para-aligns .tool {
-  border-color: var(--border);
-}
-
-.para-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 20px;
-}
-
-.para-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.para-row select {
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-}
-
-.para-radio {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.unit-input {
+/* 숫자를 눌러 직접 입력하는 칸 */
+.num-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px dashed var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
 }
-
-.unit-input input {
-  width: 72px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+.num-chip:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--accent);
+}
+.num-chip.editing {
+  border-style: solid;
+  border-color: var(--accent);
   background: var(--surface);
+}
+.num-chip.editing input {
+  width: 3.2em;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   text-align: right;
 }
-
-.unit-input span {
+.num-chip.editing span {
   font-size: 12px;
   color: var(--muted);
 }
+.tool-font {
+  width: 118px;
+}
 
+/* 문단 꾸미기 창 */
+.pp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 14px;
+}
+.pp-preview {
+  max-height: 150px;
+  overflow: hidden;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--paper, var(--surface-2));
+  box-shadow: inset 0 0 0 1px var(--border);
+  line-height: 1.6;
+  text-align: justify;
+}
+.pp-preview p {
+  margin: 0;
+  word-break: normal;
+}
+.pp-preview [data-align="distribute"],
+.pp-preview [data-align="divide"] {
+  text-align-last: justify;
+}
+.pp-where {
+  margin: -6px 0 0;
+  font-size: 12px;
+}
+.pp-block h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pp-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.pp-chips .num-chip {
+  height: 32px;
+  border-radius: 999px;
+}
+.pp-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pp-card span {
+  color: var(--text);
+}
+.pp-card.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pp-card.on span {
+  font-weight: 600;
+}
+.pp-slider {
+  display: grid;
+  grid-template-columns: 7.5em 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.pp-slider-label {
+  font-size: 13px;
+}
+.pp-slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.pp-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.pp-switch span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pp-switch small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pp-switch input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pp-switch input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.pp-switch input:checked {
+  background: var(--accent);
+}
+.pp-switch input:checked::after {
+  left: 21px;
+}
+.pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
 @media (max-width: 640px) {
-  .para-cols {
-    grid-template-columns: 1fr;
+  .pp-slider {
+    grid-template-columns: 1fr auto;
+  }
+  .pp-slider-label {
+    grid-column: 1 / -1;
   }
 }

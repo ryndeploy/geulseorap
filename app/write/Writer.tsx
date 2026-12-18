@@ -5,9 +5,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type ChainedCommands, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Color, TextStyle } from "@tiptap/extension-text-style";
+import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
 import {
   addChapter,
@@ -23,10 +23,12 @@ import {
 } from "@/lib/storage";
 import { charsLabel, quoted, timeLabel } from "../components/format";
 import { MoreMenu } from "../components/MoreMenu";
-import { countChars, FONT_PT_MAX, FONT_PT_MIN, useSettings } from "../components/Settings";
+import { countChars, useSettings } from "../components/Settings";
 import { ChapterPanel, NotePanel } from "./SidePanels";
-import { Sheet } from "../components/MoreMenu";
-import { ALIGNS, DEFAULT_FORMAT, ParagraphFormatExtension, type Align, type ParagraphFormat } from "./paragraphFormat";
+import { ALIGNS, ParagraphFormatExtension, type Align, type ParagraphFormat } from "./paragraphFormat";
+import { ParagraphPanel } from "./ParagraphPanel";
+import { NumberChip } from "./NumberChip";
+import { FONTS, findFont } from "./fonts";
 import { useStorage } from "../components/StorageContext";
 
 const BACK_HREF: Record<string, string> = { short: "/short/", ssul: "/ssul/", memo: "/memo/", long: "/long/", chapter: "/long/" };
@@ -75,6 +77,8 @@ export function Writer() {
         StarterKit.configure({ link: false, code: false, codeBlock: false, heading: { levels: [2, 3] } }),
         TextStyle,
         Color,
+        FontFamily,
+        FontSize,
         ParagraphFormatExtension,
         Placeholder.configure({
           placeholder: () => (manual ? "여기에 쓰고 저장 버튼이나 Ctrl+S로 저장해요." : "여기에 쓰면 이 브라우저에 자동으로 저장돼요."),
@@ -364,7 +368,7 @@ export function Writer() {
         </div>
       </header>
 
-      <Toolbar editor={editor} fontPt={settings.fontPt} setFontPt={(n) => update({ fontPt: n })} />
+      <Toolbar editor={editor} fontPt={settings.fontPt} />
       </div>
 
       <div className="ed-body">
@@ -523,8 +527,24 @@ function currentFormat(e: Editor): Partial<ParagraphFormat> {
   return (e.isActive("heading") ? e.getAttributes("heading") : e.getAttributes("paragraph")) as Partial<ParagraphFormat>;
 }
 
-// 꾸미기 도구: 되돌리기, 문단 종류, 굵게·기울임·밑줄·취소선, 글씨색, 정렬, 들여쓰기, 문단 모양, 인용, 장면 나누기, 글자 크기
-function Toolbar({ editor, fontPt, setFontPt }: { editor: Editor | null; fontPt: number; setFontPt: (n: number) => void }) {
+const SIZE_MIN = 4;
+const SIZE_MAX = 96;
+
+// 글자를 골랐으면 고른 곳에, 안 골랐으면 커서가 있는 문단 전체에 적용해요.
+function onTextOrParagraph(editor: Editor, fn: (c: ChainedCommands) => ChainedCommands) {
+  const { empty, $from } = editor.state.selection;
+  let c = editor.chain().focus();
+  if (empty && $from.parent.isTextblock && $from.parent.content.size > 0) {
+    const pos = $from.pos;
+    c = fn(c.setTextSelection({ from: $from.start(), to: $from.end() })).setTextSelection(pos);
+  } else {
+    c = fn(c);
+  }
+  c.run();
+}
+
+// 꾸미기 도구: 되돌리기, 문단 종류, 글꼴, 글자 크기, 굵게·기울임·밑줄·취소선, 글씨색, 정렬, 들여쓰기, 문단 꾸미기, 인용, 장면 나누기
+function Toolbar({ editor, fontPt }: { editor: Editor | null; fontPt: number }) {
   const [dialog, setDialog] = useState(false);
   const s = useEditorState({
     editor,
@@ -540,6 +560,8 @@ function Toolbar({ editor, fontPt, setFontPt }: { editor: Editor | null; fontPt:
         align: (f.align ?? "justify") as Align,
         firstLine: f.firstLine ?? 0,
         color: (e?.getAttributes("textStyle").color as string | undefined) ?? "",
+        font: findFont(e?.getAttributes("textStyle").fontFamily as string | undefined)?.value ?? "",
+        size: parseFloat((e?.getAttributes("textStyle").fontSize as string | undefined) ?? "") || 0,
         canUndo: e?.can().undo() ?? false,
         canRedo: e?.can().redo() ?? false,
       };
@@ -550,17 +572,14 @@ function Toolbar({ editor, fontPt, setFontPt }: { editor: Editor | null; fontPt:
   };
   const ready = !!editor;
 
-  // 한글처럼 Alt+T로 문단 모양 창을 열어요.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && e.key.toLowerCase() === "t") {
-        e.preventDefault();
-        setDialog(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // 커서 자리의 글자 크기. 따로 정하지 않았으면 문단 종류에 맞는 기본 크기예요.
+  const baseSize = s?.level === "2" ? Math.round(fontPt * 1.3) : s?.level === "3" ? Math.round(fontPt * 1.1) : fontPt;
+  const size = s?.size || baseSize;
+  const setSize = (n: number) => {
+    if (!editor) return;
+    const v = Math.min(SIZE_MAX, Math.max(SIZE_MIN, n));
+    onTextOrParagraph(editor, (c) => (v === baseSize ? c.unsetFontSize() : c.setFontSize(`${v}pt`)));
+  };
 
   return (
     <div className="ed-tools" role="toolbar" aria-label="꾸미기">
@@ -585,6 +604,40 @@ function Toolbar({ editor, fontPt, setFontPt }: { editor: Editor | null; fontPt:
         <option value="2">소제목</option>
         <option value="3">작은 소제목</option>
       </select>
+      <select
+        className="tool-select tool-font"
+        aria-label="글꼴"
+        title="글꼴 (글자를 고르지 않으면 문단 전체)"
+        disabled={!ready}
+        value={s?.font ?? ""}
+        style={s?.font ? { fontFamily: s.font } : undefined}
+        onChange={(ev) => {
+          if (!editor) return;
+          const v = ev.target.value;
+          onTextOrParagraph(editor, (c) => (v ? c.setFontFamily(v) : c.unsetFontFamily()));
+        }}
+      >
+        <option value="">기본 글꼴</option>
+        <optgroup label="어느 컴퓨터에서나 보여요">
+          {FONTS.filter((f) => f.web).map((f) => (
+            <option key={f.value} value={f.value} style={{ fontFamily: f.value }}>
+              {f.label}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="이 컴퓨터에 있을 때만 보여요">
+          {FONTS.filter((f) => !f.web).map((f) => (
+            <option key={f.value} value={f.value} style={{ fontFamily: f.value }}>
+              {f.label}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+      <span className="tool-size" aria-label="글자 크기">
+        <Tool ready={ready} label="−" title="글자 작게" onClick={() => setSize(size - 1)} disabled={size <= SIZE_MIN} />
+        <NumberChip value={size} unit="pt" min={SIZE_MIN} max={SIZE_MAX} label="글자 크기" onChange={setSize} disabled={!ready} className="tool-size-num" />
+        <Tool ready={ready} label="+" title="글자 크게" onClick={() => setSize(size + 1)} disabled={size >= SIZE_MAX} />
+      </span>
       <span className="tool-sep" />
       <Tool ready={ready} on={s?.bold} label={<b>가</b>} title="굵게 (Ctrl+B)" onClick={run((e) => e.chain().focus().toggleBold().run())} />
       <Tool ready={ready} on={s?.italic} label={<i>가</i>} title="기울임 (Ctrl+I)" onClick={run((e) => e.chain().focus().toggleItalic().run())} />
@@ -617,19 +670,11 @@ function Toolbar({ editor, fontPt, setFontPt }: { editor: Editor | null; fontPt:
         title="첫 줄 내어쓰기"
         onClick={run((e) => e.chain().focus().setParagraphFormat({ firstLine: (s?.firstLine ?? 0) < 0 ? null : -fontPt }).run())}
       />
-      <Tool ready={ready} label="문단 모양" title="문단 모양 (Alt+T)" className="word" onClick={() => setDialog(true)} />
+      <Tool ready={ready} label="문단 꾸미기" title="문단 꾸미기: 줄 맞추기, 첫 줄, 줄 사이, 앞뒤 간격" className="word" onClick={() => setDialog(true)} />
       <span className="tool-sep" />
       <Tool ready={ready} on={s?.quote} label="인용" title="인용 문단" className="word" onClick={run((e) => e.chain().focus().toggleBlockquote().run())} />
       <Tool ready={ready} label="장면 나누기" title="장면 나누기 (가운데 구분 표시)" className="word" onClick={run((e) => e.chain().focus().setHorizontalRule().run())} />
-      <span className="tool-sep" />
-      <span className="tool-size" aria-label="글자 크기">
-        <Tool ready={ready} label="−" title="글자 작게" onClick={() => setFontPt(Math.max(FONT_PT_MIN, fontPt - 1))} disabled={fontPt <= FONT_PT_MIN} />
-        <span className="tool-size-num" title="본문 글자 크기">
-          {fontPt}pt
-        </span>
-        <Tool ready={ready} label="+" title="글자 크게" onClick={() => setFontPt(Math.min(FONT_PT_MAX, fontPt + 1))} disabled={fontPt >= FONT_PT_MAX} />
-      </span>
-      {dialog && editor && <ParagraphDialog editor={editor} onClose={() => setDialog(false)} />}
+      {dialog && editor && <ParagraphPanel editor={editor} fontPt={fontPt} onClose={() => setDialog(false)} />}
     </div>
   );
 }
@@ -773,157 +818,3 @@ function ColorPicker({ editor, color }: { editor: Editor | null; color: string }
   );
 }
 
-// 한글의 "문단 모양" 창: 정렬 방식, 여백, 첫 줄, 간격, 줄 나눔 기준
-function ParagraphDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const [f, setF] = useState(() => {
-    const cur = currentFormat(editor);
-    const out = { ...DEFAULT_FORMAT };
-    for (const k of Object.keys(out) as (keyof ParagraphFormat)[]) {
-      if (cur[k] != null) (out as Record<string, unknown>)[k] = cur[k];
-    }
-    return out;
-  });
-  const [first, setFirst] = useState<"normal" | "indent" | "hang">(f.firstLine > 0 ? "indent" : f.firstLine < 0 ? "hang" : "normal");
-  const [firstPt, setFirstPt] = useState(Math.abs(f.firstLine) || 10);
-
-  const numField = (key: "marginLeft" | "marginRight" | "spaceBefore" | "spaceAfter" | "lineHeight", unit: string, step = 1, min = 0, max = 200) => (
-    <span className="unit-input">
-      <input
-        type="number"
-        step={step}
-        min={min}
-        max={max}
-        value={f[key]}
-        onChange={(e) => setF({ ...f, [key]: Math.min(max, Math.max(min, Number(e.target.value) || 0)) })}
-      />
-      <span>{unit}</span>
-    </span>
-  );
-
-  const submit = () => {
-    const firstLine = first === "normal" ? 0 : first === "indent" ? firstPt : -firstPt;
-    // 기본값과 같은 것은 비워 둬요(글이 가벼워져요).
-    const clean = (k: keyof ParagraphFormat, v: unknown) => (v === DEFAULT_FORMAT[k] ? null : v);
-    editor
-      .chain()
-      .focus()
-      .setParagraphFormat({
-        align: clean("align", f.align) as Align | null,
-        marginLeft: clean("marginLeft", f.marginLeft) as number | null,
-        marginRight: clean("marginRight", f.marginRight) as number | null,
-        firstLine: clean("firstLine", firstLine) as number | null,
-        lineHeight: clean("lineHeight", f.lineHeight) as number | null,
-        spaceBefore: clean("spaceBefore", f.spaceBefore) as number | null,
-        spaceAfter: clean("spaceAfter", f.spaceAfter) as number | null,
-        breakBy: clean("breakBy", f.breakBy) as "char" | "word" | null,
-      })
-      .run();
-    onClose();
-  };
-
-  return (
-    <Sheet title="문단 모양" onClose={onClose}>
-      <form
-        className="para-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <fieldset>
-          <legend>정렬 방식</legend>
-          <span className="para-aligns">
-            {ALIGNS.map((a) => (
-              <button
-                key={a.value}
-                type="button"
-                className={`tool${f.align === a.value ? " on" : ""}`}
-                title={a.label}
-                aria-label={a.label}
-                aria-pressed={f.align === a.value}
-                onClick={() => setF({ ...f, align: a.value })}
-              >
-                <AlignIcon align={a.value} />
-              </button>
-            ))}
-          </span>
-        </fieldset>
-
-        <div className="para-cols">
-          <fieldset>
-            <legend>여백</legend>
-            <label className="para-row">
-              왼쪽 {numField("marginLeft", "pt", 1, 0, 200)}
-            </label>
-            <label className="para-row">
-              오른쪽 {numField("marginRight", "pt", 1, 0, 200)}
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>첫 줄</legend>
-            {(
-              [
-                ["normal", "보통"],
-                ["indent", "들여쓰기"],
-                ["hang", "내어쓰기"],
-              ] as const
-            ).map(([v, label]) => (
-              <label key={v} className="para-radio">
-                <input type="radio" name="first" checked={first === v} onChange={() => setFirst(v)} /> {label}
-              </label>
-            ))}
-            <span className="unit-input">
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={firstPt}
-                disabled={first === "normal"}
-                aria-label="첫 줄 들여쓰기·내어쓰기 크기"
-                onChange={(e) => setFirstPt(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
-              />
-              <span>pt</span>
-            </span>
-          </fieldset>
-        </div>
-
-        <fieldset>
-          <legend>간격</legend>
-          <div className="para-cols">
-            <label className="para-row">
-              줄 간격 {numField("lineHeight", "%", 10, 80, 400)}
-            </label>
-            <label className="para-row">
-              문단 위 {numField("spaceBefore", "pt", 1, 0, 100)}
-            </label>
-            <span />
-            <label className="para-row">
-              문단 아래 {numField("spaceAfter", "pt", 1, 0, 100)}
-            </label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>줄 나눔 기준</legend>
-          <label className="para-row">
-            한글 단위
-            <select value={f.breakBy} onChange={(e) => setF({ ...f, breakBy: e.target.value as "char" | "word" })}>
-              <option value="char">글자</option>
-              <option value="word">어절</option>
-            </select>
-          </label>
-        </fieldset>
-
-        <p className="hint">고른 문단(여러 문단을 고르면 모두)에 적용돼요. 기본값은 한글과 같아요: 양쪽 정렬, 줄 간격 160%, 한글은 글자 단위로 줄 나눔.</p>
-        <div className="row">
-          <button type="submit" className="primary">
-            설정
-          </button>
-          <button type="button" onClick={onClose}>
-            취소
-          </button>
-        </div>
-      </form>
-    </Sheet>
-  );
-}
