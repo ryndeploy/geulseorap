@@ -8,6 +8,8 @@ import { useStorage } from "../components/StorageContext";
 import { ThemePicker } from "../components/ThemePicker";
 import { setMeta, TRASH_DAYS } from "@/lib/storage";
 
+const AUTOSAVE_ORDER: AutosaveMode[] = ["pause", "30", "60", "300", "off"];
+
 export function SettingsView() {
   const { settings, update } = useSettings();
   const { items, lastBackupAt, backup, refresh, say, trashCount } = useStorage();
@@ -51,7 +53,7 @@ export function SettingsView() {
             value={settings.autosave}
             onChange={(e) => update({ autosave: e.target.value as AutosaveMode })}
           >
-            {(Object.keys(AUTOSAVE_LABEL) as AutosaveMode[]).map((k) => (
+            {AUTOSAVE_ORDER.map((k) => (
               <option key={k} value={k}>
                 {AUTOSAVE_LABEL[k]}
               </option>
