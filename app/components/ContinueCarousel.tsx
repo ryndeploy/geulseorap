@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Summary } from "@/lib/summary";
 import { charsLabel, whenLabel } from "./format";
 
@@ -10,6 +10,18 @@ import { charsLabel, whenLabel } from "./format";
 export function ContinueCarousel({ list, now }: { list: Summary[]; now: number }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [overflow, setOverflow] = useState(false);
+
+  // 카드가 한 화면에 다 들어가면 화살표를 숨겨요.
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const check = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [list.length]);
 
   const onScroll = () => {
     const el = track.current;
@@ -42,7 +54,7 @@ export function ContinueCarousel({ list, now }: { list: Summary[]; now: number }
           </Link>
         ))}
       </div>
-      {list.length > 1 && (
+      {overflow && (
         <div className="carousel-nav">
           <button className="small" onClick={() => go(index - 1)} disabled={index === 0} aria-label="이전 글">
             ←
