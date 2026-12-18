@@ -19,10 +19,11 @@ function lastLine(body: string): string {
   return line.length > 80 ? "…" + line.slice(-80) : line;
 }
 
-export function summarize(all: Item[]): Summary[] {
+export function summarize(all: Item[], countSpaces = true): Summary[] {
+  const count = (t: string) => (countSpaces ? t.length : t.replace(/\s/g, "").length);
   const out: Summary[] = [];
   for (const item of all) {
-    if (item.kind === "chapter") continue;
+    if (item.kind === "chapter" || item.trashedAt) continue;
     if (item.kind === "long") {
       const groups = chaptersOf(item, all);
       const flat = groups.flatMap((g) => g.chapters.map((c) => ({ c, part: g.part })));
@@ -36,7 +37,7 @@ export function summarize(all: Item[]): Summary[] {
         title: item.title || "제목 없는 작품",
         where: pick ? `${pick.part.title} · ${pick.c.title || "제목 없는 화"}` : "아직 화가 없어요",
         lastLine: pick ? lastLine(pick.c.body) : "",
-        chars: flat.reduce((n, x) => n + x.c.body.length, 0),
+        chars: flat.reduce((n, x) => n + count(x.c.body), 0),
         updatedAt: item.updatedAt,
       });
     } else {
@@ -48,7 +49,7 @@ export function summarize(all: Item[]): Summary[] {
         title: item.title || "제목 없음",
         where: "",
         lastLine: lastLine(item.body),
-        chars: item.body.length,
+        chars: count(item.body),
         updatedAt: item.updatedAt,
       });
     }

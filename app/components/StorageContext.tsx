@@ -1,10 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { downloadBackup, getAllItems, getMeta, type Item } from "@/lib/storage";
+import { downloadBackup, emptyTrash, getAllItems, getMeta, TRASH_DAYS, trashedItems, type Item } from "@/lib/storage";
+import { readSettings } from "./Settings";
 
 type StorageState = {
   items: Item[];
+  trashCount: number;
   loaded: boolean;
   lastBackupAt: number | null;
   refresh: () => Promise<void>;
@@ -28,9 +30,12 @@ export function StorageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // 처음 열 때 한 번 브라우저 저장소에서 읽어 와요.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refresh();
+    // 처음 열 때 한 번, 오래된 휴지통 글을 비우고(설정이 켜져 있으면) 글을 읽어 와요.
+    const start = async () => {
+      if (readSettings().trashAutoEmpty) await emptyTrash(TRASH_DAYS);
+      await refresh();
+    };
+    start();
   }, [refresh]);
 
   const say = useCallback((message: string) => {
@@ -45,7 +50,7 @@ export function StorageProvider({ children }: { children: React.ReactNode }) {
   }, [refresh, say]);
 
   return (
-    <Ctx.Provider value={{ items, loaded, lastBackupAt, refresh, backup, say }}>
+    <Ctx.Provider value={{ items, trashCount: trashedItems(items).length, loaded, lastBackupAt, refresh, backup, say }}>
       {children}
       {toast && (
         <div className="toast" role="status">

@@ -4,8 +4,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chaptersOf, getAllItems, KIND_LABEL, saveItem, type Item, type Work } from "@/lib/storage";
+import { chaptersOf, getAllItems, KIND_LABEL, saveItem, trashItem, type Item, type Work } from "@/lib/storage";
 import { charsLabel, timeLabel } from "../components/format";
+import { countChars, useSettings } from "../components/Settings";
 import { useStorage } from "../components/StorageContext";
 
 type Loaded = { item: Item; work?: Work; all: Item[] };
@@ -13,7 +14,11 @@ type Loaded = { item: Item; work?: Work; all: Item[] };
 export function SimpleWriter() {
   const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
-  const { refresh } = useStorage();
+  const { refresh, say } = useStorage();
+  const { settings } = useSettings();
+  const manual = settings.autosave === "off";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [data, setData] = useState<Loaded | null | "missing">(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -48,6 +53,7 @@ export function SimpleWriter() {
   const save = useCallback(async () => {
     if (!data || data === "missing" || !dirty.current) return;
     dirty.current = false;
+    setUnsaved(false);
     setStatus("저장 중");
     const saved = await saveItem({ ...data.item, title, body });
     setData((d) => (d && d !== "missing" ? { ...d, item: saved } : d));
@@ -55,29 +61,85 @@ export function SimpleWriter() {
     refresh();
   }, [data, title, body, refresh]);
 
-  // 쓰다가 1.5초 멈추면 저장해요.
+  // 자동 저장: 설정에 따라 멈추면 바로(1.5초), 30초·1분·5분마다, 또는 끄기.
   useEffect(() => {
-    if (!dirty.current) return;
+    if (!dirty.current || settings.autosave !== "pause") return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(save, 1500);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [title, body, save]);
+  }, [title, body, save, settings.autosave]);
 
-  // 화면을 떠나거나 닫을 때 남은 것을 저장해요.
   const saveRef = useRef(save);
   useEffect(() => {
     saveRef.current = save;
   }, [save]);
+
   useEffect(() => {
-    const onHide = () => saveRef.current();
+    if (settings.autosave === "pause" || settings.autosave === "off") return;
+    const t = setInterval(() => saveRef.current(), Number(settings.autosave) * 1000);
+    return () => clearInterval(t);
+  }, [settings.autosave]);
+
+  // Ctrl+S (맥은 Cmd+S)로 바로 저장해요.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // 자동 저장이 켜져 있으면 화면을 떠날 때 남은 것을 저장하고,
+  // 꺼져 있으면 저장하지 않은 글이 있을 때 브라우저가 한 번 물어봐요.
+  const manualRef = useRef(manual);
+  useEffect(() => {
+    manualRef.current = manual;
+  }, [manual]);
+  useEffect(() => {
+    const onHide = () => {
+      if (!manualRef.current) saveRef.current();
+    };
+    const onBefore = (e: BeforeUnloadEvent) => {
+      if (manualRef.current && dirty.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("beforeunload", onBefore);
     return () => {
       window.removeEventListener("pagehide", onHide);
-      saveRef.current();
+      window.removeEventListener("beforeunload", onBefore);
+      if (!manualRef.current) saveRef.current();
     };
   }, []);
+
+  const leave = (href: string) => (e: React.MouseEvent) => {
+    if (manual && dirty.current && !window.confirm("저장하지 않은 글이 있어요. 저장하지 않고 나갈까요?")) {
+      e.preventDefault();
+      return;
+    }
+    if (href) {
+      e.preventDefault();
+      router.push(href);
+    }
+  };
+
+  const throwAway = async () => {
+    if (!data || data === "missing") return;
+    setMenuOpen(false);
+    await saveRef.current();
+    dirty.current = false;
+    await trashItem(data.item.id);
+    await refresh();
+    say("휴지통으로 옮겼어요. 휴지통에서 되살릴 수 있어요.");
+    router.push("/");
+  };
 
   if (data === null) return <main className="page"><p className="hint">글을 여는 중이에요.</p></main>;
   if (data === "missing") {
@@ -96,10 +158,48 @@ export function SimpleWriter() {
   return (
     <main className="page writer">
       <div className="writer-top">
-        <Link href="/" className="small-link">
+        <Link href="/" className="small-link" onClick={leave("/")}>
           ← 홈
         </Link>
-        <span className="hint">{status}</span>
+        <span className="writer-tools">
+          <span className="hint">{unsaved ? "저장 안 됨" : status}</span>
+          <button className="small" onClick={() => save()} disabled={!unsaved} title="Ctrl+S">
+            저장
+          </button>
+          <span className="menu-wrap">
+            <button
+              className="small"
+              aria-label="더 보기"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              …
+            </button>
+            {menuOpen && (
+              <span className="menu" role="menu">
+                <button role="menuitem" onClick={throwAway}>
+                  {work ? "이 화를 휴지통으로" : "휴지통으로 버리기"}
+                </button>
+                {work && (
+                  <button
+                    role="menuitem"
+                    onClick={async () => {
+                      setMenuOpen(false);
+                      await saveRef.current();
+                      dirty.current = false;
+                      await trashItem(work.id);
+                      await refresh();
+                      say("작품을 휴지통으로 옮겼어요. 안의 화도 같이 옮겨졌고, 휴지통에서 되살릴 수 있어요.");
+                      router.push("/");
+                    }}
+                  >
+                    작품 전체를 휴지통으로
+                  </button>
+                )}
+              </span>
+            )}
+          </span>
+        </span>
       </div>
 
       <div className="card-head">
@@ -115,7 +215,9 @@ export function SimpleWriter() {
           <select
             value={item.id}
             onChange={async (e) => {
-              await save();
+              if (manual && dirty.current && !window.confirm("저장하지 않은 글이 있어요. 저장하지 않고 다른 화로 갈까요?")) return;
+              if (!manual) await save();
+              dirty.current = false;
               router.push(`/write/?id=${encodeURIComponent(e.target.value)}`);
             }}
           >
@@ -139,20 +241,26 @@ export function SimpleWriter() {
         aria-label="제목"
         onChange={(e) => {
           dirty.current = true;
+          setUnsaved(true);
           setTitle(e.target.value);
         }}
       />
       <textarea
         className="body-input"
         value={body}
-        placeholder="여기에 쓰면 이 브라우저에 자동으로 저장돼요."
+        placeholder={manual ? "여기에 쓰고 저장 버튼이나 Ctrl+S로 저장해요." : "여기에 쓰면 이 브라우저에 자동으로 저장돼요."}
         aria-label="본문"
+        style={{ fontSize: settings.fontSize }}
         onChange={(e) => {
           dirty.current = true;
+          setUnsaved(true);
           setBody(e.target.value);
         }}
       />
-      <p className="hint">{charsLabel(body.length)}</p>
+      <p className="hint">
+        {charsLabel(countChars(body, settings.countSpaces))}
+        {settings.countSpaces ? "" : " (띄어쓰기 빼고)"}
+      </p>
     </main>
   );
 }

@@ -1,72 +1,72 @@
 "use client";
 
+import Link from "next/link";
 import { summarize } from "@/lib/summary";
-import { ContinueCarousel } from "./components/ContinueCarousel";
-import { NewPiece } from "./components/NewPiece";
+import { ContinueCarousel, ContinueGrid } from "./components/ContinueCarousel";
+import { NewButtons } from "./components/NewPiece";
 import { BackupReminder, PrivateWindowWarning } from "./components/Notices";
 import { RecentList } from "./components/RecentList";
+import { useSettings } from "./components/Settings";
 import { useStorage } from "./components/StorageContext";
-import { StorageSettings } from "./components/StorageSettings";
-import { ThemePicker } from "./components/ThemePicker";
 import { useNow } from "./components/useNow";
 
 export default function Home() {
-  const { items, loaded, lastBackupAt, refresh, backup, say } = useStorage();
+  const { items, loaded, lastBackupAt, backup } = useStorage();
+  const { settings } = useSettings();
   const now = useNow();
-  const list = summarize(items);
+  const list = summarize(items, settings.countSpaces);
 
   return (
-    <main className="page">
-      <ThemePicker className="phone-only" />
-      <h1>글 쓰기</h1>
+    <main className="page page-wide">
+      <div className="page-head">
+        <h1>글 쓰기</h1>
+        <Link href="/settings/" className="icon-link phone-only" aria-label="설정">
+          ⚙
+        </Link>
+      </div>
       <PrivateWindowWarning />
-      <BackupReminder lastBackupAt={lastBackupAt} hasItems={items.length > 0} onBackup={backup} />
+      <BackupReminder lastBackupAt={lastBackupAt} hasItems={list.length > 0} onBackup={backup} />
 
-      {loaded && list.length === 0 ? (
+      {!loaded ? null : list.length === 0 ? (
         <section className="card welcome">
           <h2>첫 글을 만들어 보세요</h2>
           <p className="hint">
             장편은 작품 안에 부와 화를 나눠 쓰고, 단편과 썰과 메모는 한 장씩 써요. 쓴 글은 이
             브라우저에 저장돼요.
           </p>
-          <NewPiece />
+          <NewButtons />
         </section>
       ) : (
-        <>
-          <section className="card">
-            <div className="card-head">
-              <h2>이어 쓰기</h2>
-              <span className="hint">최근에 쓴 글 {Math.min(list.length, 8)}개</span>
-            </div>
-            {loaded && <ContinueCarousel list={list.slice(0, 8)} now={now} />}
-          </section>
-
-          <section className="card">
-            <div className="card-head">
-              <h2>새로 만들기</h2>
-            </div>
-            <NewPiece />
-          </section>
-
-          <section className="card">
+        <div className="home-grid">
+          <div className="home-main">
+            <section className="card">
+              <div className="card-head">
+                <h2>이어 쓰기</h2>
+                <span className="hint">최근에 쓴 글</span>
+              </div>
+              <div className="phone-block">
+                <ContinueCarousel list={list.slice(0, 8)} now={now} />
+              </div>
+              <div className="desk-block">
+                <ContinueGrid list={list.slice(0, 6)} now={now} />
+              </div>
+            </section>
+            <section className="card desk-block">
+              <div className="card-head">
+                <h2>새로 만들기</h2>
+              </div>
+              <NewButtons />
+            </section>
+          </div>
+          <section className="card home-side">
             <div className="card-head">
               <h2>쓰는 중인 글</h2>
               <span className="hint">{list.length}개</span>
             </div>
             <RecentList list={list} now={now} />
           </section>
-        </>
+        </div>
       )}
-
-      <StorageSettings
-        items={items}
-        lastBackupAt={lastBackupAt}
-        onBackup={backup}
-        onRestored={async (m) => {
-          await refresh();
-          say(m);
-        }}
-      />
     </main>
   );
 }

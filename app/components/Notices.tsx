@@ -3,12 +3,18 @@
 import { useEffect, useState } from "react";
 import { getMeta, maybePrivateWindow, setMeta } from "@/lib/storage";
 
+export const NOTICE_EVENT = "geulseorap:show-notice";
+
 // 처음 들어올 때 한 번만 뜨는 안내 창
 export function FirstVisitNotice() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     getMeta<boolean>("noticeSeen").then((seen) => setOpen(!seen));
+    // 설정에서 "처음 안내 다시 보기"를 누르면 다시 열려요.
+    const show = () => setOpen(true);
+    window.addEventListener(NOTICE_EVENT, show);
+    return () => window.removeEventListener(NOTICE_EVENT, show);
   }, []);
 
   if (!open) return null;

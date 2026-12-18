@@ -722,3 +722,285 @@ button.text {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---- 고친 판: 넓은 페이지, 컴퓨터·폰 나누기, 휴지통, 설정 ---- */
+
+.page-wide {
+  max-width: 1120px;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.icon-link {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.home-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.home-side {
+  position: sticky;
+  top: 24px;
+}
+
+.phone-block {
+  display: none;
+}
+
+.continue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.continue-grid > * {
+  min-width: 0;
+}
+
+button.new-main {
+  width: 100%;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+
+.sidebar .side-bottom ul {
+  gap: 2px;
+}
+
+.count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.fab {
+  display: none;
+}
+
+.kind-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kind-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  text-align: left;
+}
+
+.kind-choices button strong {
+  font-size: 16px;
+}
+
+.kind-choices button span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 설정 */
+
+.card h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.setting-row select {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  max-width: 100%;
+}
+
+.setting-row input[type="range"] {
+  width: 180px;
+  accent-color: var(--accent);
+}
+
+.value {
+  min-width: 2ch;
+  font-weight: 600;
+}
+
+.preview {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  line-height: 1.8;
+}
+
+/* 휴지통 */
+
+.trash-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 4px;
+}
+
+button.danger-outline {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+
+/* 임시 쓰기 화면 도구 */
+
+.writer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  z-index: 15;
+}
+
+.menu button {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.menu button:hover {
+  background: var(--surface-2);
+}
+
+@media (max-width: 1000px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .continue-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-side {
+    position: static;
+  }
+
+  .desk-block {
+    display: none;
+  }
+
+  .phone-block {
+    display: block;
+  }
+
+  .fab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    right: 16px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 28px;
+    line-height: 1;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    z-index: 12;
+  }
+
+  .overlay.sheet-on-phone {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sheet-on-phone .dialog {
+    max-width: none;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .recent-row,
+  .trash-row {
+    padding: 9px 2px;
+    gap: 10px;
+  }
+
+  .recent-where {
+    font-size: 12px;
+  }
+
+  .trash-row {
+    flex-wrap: wrap;
+  }
+
+  .setting-row input[type="range"] {
+    width: 140px;
+  }
+}

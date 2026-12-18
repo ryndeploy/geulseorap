@@ -42,16 +42,7 @@ export function ContinueCarousel({ list, now }: { list: Summary[]; now: number }
     <div className="carousel">
       <div className="carousel-track" ref={track} onScroll={onScroll}>
         {list.map((s) => (
-          <Link key={s.id} href={`/write/?id=${encodeURIComponent(s.openId)}`} className="continue-card">
-            <span className={`kind kind-${s.kind}`}>{s.kindLabel}</span>
-            <strong className="continue-title">{s.title}</strong>
-            {s.where && <span className="continue-where">{s.where}</span>}
-            <p className="continue-line">{s.lastLine || "아직 비어 있어요. 첫 문장을 써 보세요."}</p>
-            <span className="continue-meta">
-              {charsLabel(s.chars)} · {now ? whenLabel(s.updatedAt, now) : ""}
-            </span>
-            <span className="continue-go">이어 쓰기 →</span>
-          </Link>
+          <ContinueCard key={s.id} s={s} now={now} />
         ))}
       </div>
       {overflow && (
@@ -74,6 +65,32 @@ export function ContinueCarousel({ list, now }: { list: Summary[]; now: number }
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function ContinueCard({ s, now }: { s: Summary; now: number }) {
+  return (
+    <Link href={`/write/?id=${encodeURIComponent(s.openId)}`} className="continue-card">
+      <span className={`kind kind-${s.kind}`}>{s.kindLabel}</span>
+      <strong className="continue-title">{s.title}</strong>
+      {s.where && <span className="continue-where">{s.where}</span>}
+      <p className="continue-line">{s.lastLine || "아직 비어 있어요. 첫 문장을 써 보세요."}</p>
+      <span className="continue-meta">
+        {charsLabel(s.chars)} · {now ? whenLabel(s.updatedAt, now) : ""}
+      </span>
+      <span className="continue-go">이어 쓰기 →</span>
+    </Link>
+  );
+}
+
+// 컴퓨터 화면: 넘기지 않고 3개씩 바둑판으로 보여 줘요.
+export function ContinueGrid({ list, now }: { list: Summary[]; now: number }) {
+  return (
+    <div className="continue-grid">
+      {list.map((s) => (
+        <ContinueCard key={s.id} s={s} now={now} />
+      ))}
     </div>
   );
 }

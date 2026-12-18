@@ -12,6 +12,7 @@ type Base = {
   title: string;
   body: string; // 작품이면 작품 소개, 나머지는 본문
   note?: string; // 옆 메모 칸(5단계 에디터에서 써요)
+  trashedAt?: number; // 휴지통에 넣은 때. 없으면 휴지통에 없는 글
   createdAt: number;
   updatedAt: number;
 };
@@ -19,7 +20,12 @@ type Base = {
 export type Part = { id: string; title: string; chapterIds: string[] };
 
 export type Work = Base & { kind: "long"; parts: Part[]; lastChapterId?: string };
-export type Chapter = Base & { kind: "chapter"; workId: string };
+// 화만 따로 버리면, 되살릴 때 돌아갈 자리(부와 순서)를 기억해 둬요.
+export type Chapter = Base & {
+  kind: "chapter";
+  workId: string;
+  trashedFrom?: { partId: string; index: number };
+};
 export type Piece = Base & { kind: PieceKind; tags: string[] };
 export type Item = Work | Chapter | Piece;
 
@@ -41,6 +47,9 @@ export type Backup = {
 };
 
 export class StorageError extends Error {}
+
+export const TRASH_DAYS = 30;
+const DAY = 24 * 60 * 60 * 1000;
 
 const DB_NAME = "geulseorap";
 const DB_VERSION = 1;
@@ -121,6 +130,7 @@ export function upgradeItems(
       title: typeof it.title === "string" ? it.title : "",
       body: typeof it.body === "string" ? it.body : "",
       ...(typeof it.note === "string" ? { note: it.note } : {}),
+      ...(typeof it.trashedAt === "number" ? { trashedAt: it.trashedAt } : {}),
       createdAt: typeof it.createdAt === "number" ? it.createdAt : Date.now(),
       updatedAt: typeof it.updatedAt === "number" ? it.updatedAt : Date.now(),
     };
@@ -140,7 +150,13 @@ export function upgradeItems(
       items.push({ ...base, id: chapterId, kind: "chapter", workId: base.id, title: "1화" });
       moved.set(base.id, chapterId);
     } else if (it.kind === "chapter" && typeof it.workId === "string") {
-      items.push({ ...base, kind: "chapter", workId: it.workId });
+      const from = it.trashedFrom as Chapter["trashedFrom"];
+      items.push({
+        ...base,
+        kind: "chapter",
+        workId: it.workId,
+        ...(from && typeof from.partId === "string" ? { trashedFrom: from } : {}),
+      });
     } else {
       const kind: PieceKind = it.kind === "short" || it.kind === "ssul" ? it.kind : "memo";
       const tags = Array.isArray(it.tags) ? it.tags.filter((t): t is string => typeof t === "string") : [];
@@ -162,7 +178,8 @@ export function repairWorks(items: Item[]): Item[] {
   const out = items.map((i) => (i.kind === "long" ? { ...i, parts: i.parts.map((p) => ({ ...p, chapterIds: [...p.chapterIds] })) } : i));
   const works = new Map(out.filter((i): i is Work => i.kind === "long").map((w) => [w.id, w]));
   const chapters = out.filter((i): i is Chapter => i.kind === "chapter");
-  const chapterIds = new Set(chapters.map((c) => c.id));
+  // 따로 휴지통에 간 화는 부 목록 밖에 있어야 해요.
+  const chapterIds = new Set(chapters.filter((c) => !c.trashedFrom).map((c) => c.id));
   for (const w of works.values()) {
     const seen = new Set<string>();
     for (const p of w.parts) {
@@ -171,6 +188,7 @@ export function repairWorks(items: Item[]): Item[] {
     if (w.parts.length === 0) w.parts.push({ id: newId(), title: "1부", chapterIds: [] });
   }
   for (const c of chapters) {
+    if (c.trashedFrom && works.has(c.workId)) continue;
     let w = works.get(c.workId);
     if (!w) {
       w = {
@@ -185,6 +203,7 @@ export function repairWorks(items: Item[]): Item[] {
       works.set(w.id, w);
       out.push(w);
     }
+    if (c.trashedFrom) continue;
     if (!w.parts.some((p) => p.chapterIds.includes(c.id))) {
       w.parts[w.parts.length - 1].chapterIds.push(c.id);
     }
@@ -232,7 +251,9 @@ export function chaptersOf(work: Work, all: Item[]): { part: Part; chapters: Cha
   const byId = new Map(all.filter((i): i is Chapter => i.kind === "chapter").map((c) => [c.id, c]));
   return work.parts.map((part) => ({
     part,
-    chapters: part.chapterIds.map((id) => byId.get(id)).filter((c): c is Chapter => !!c),
+    chapters: part.chapterIds
+      .map((id) => byId.get(id))
+      .filter((c): c is Chapter => !!c && !c.trashedAt),
   }));
 }
 
@@ -242,7 +263,7 @@ export async function getChapters(workId: string) {
 
 // 목록에 보이는 글(작품, 단편, 썰, 메모). 화는 작품 안에서만 보여요.
 export function topItems(all: Item[]): Exclude<Item, Chapter>[] {
-  return all.filter((i): i is Exclude<Item, Chapter> => i.kind !== "chapter");
+  return all.filter((i): i is Exclude<Item, Chapter> => i.kind !== "chapter" && !i.trashedAt);
 }
 
 // ---- 글 저장 ----
@@ -354,8 +375,92 @@ export async function moveChapter(workId: string, chapterId: string, toPartId: s
   await putQuiet({ ...work, parts, updatedAt: Date.now() });
 }
 
-// 글을 지워요. 작품을 지우면 그 안의 화와 버전 기록도 같이 지워져요.
-export async function deleteItem(id: string) {
+// ---- 휴지통 ----
+
+// 휴지통으로 버려요. 작품을 버리면 안의 화도 같이 가요(같은 시각으로 표시해서 같이 되살려요).
+// 화만 버리면 부 목록에서 빼고, 돌아갈 자리를 기억해 둬요.
+export async function trashItem(id: string) {
+  const item = await getItem(id);
+  if (!item || item.trashedAt) return;
+  const now = Date.now();
+  if (item.kind === "long") {
+    const all = await getAllItems();
+    const chapters = all.filter((i): i is Chapter => i.kind === "chapter" && i.workId === id && !i.trashedAt);
+    await putQuiet({ ...item, trashedAt: now }, ...chapters.map((c) => ({ ...c, trashedAt: now })));
+  } else if (item.kind === "chapter") {
+    const work = await getItem(item.workId);
+    if (work && work.kind === "long") {
+      let from: Chapter["trashedFrom"] = undefined;
+      const parts = work.parts.map((p) => {
+        const index = p.chapterIds.indexOf(id);
+        if (index >= 0) from = { partId: p.id, index };
+        return { ...p, chapterIds: p.chapterIds.filter((c) => c !== id) };
+      });
+      await putQuiet(
+        { ...item, trashedAt: now, trashedFrom: from ?? { partId: "", index: 0 } },
+        { ...work, parts, lastChapterId: work.lastChapterId === id ? undefined : work.lastChapterId },
+      );
+    } else {
+      await putQuiet({ ...item, trashedAt: now, trashedFrom: { partId: "", index: 0 } });
+    }
+  } else {
+    await putQuiet({ ...item, trashedAt: now });
+  }
+}
+
+// 휴지통에서 되살려요. 화는 원래 부의 원래 자리로, 그 부가 없으면 마지막 부 맨 뒤로 가요.
+export async function restoreItem(id: string) {
+  const item = await getItem(id);
+  if (!item || !item.trashedAt) return;
+  if (item.kind === "long") {
+    const all = await getAllItems();
+    const together = all.filter(
+      (i): i is Chapter => i.kind === "chapter" && i.workId === id && i.trashedAt === item.trashedAt && !i.trashedFrom,
+    );
+    await putQuiet(strip(item), ...together.map((c) => strip(c)));
+  } else if (item.kind === "chapter") {
+    const work = await getItem(item.workId);
+    if (!work || work.kind !== "long") throw new StorageError("이 화가 들어 있던 작품이 없어요.");
+    if (work.trashedAt) throw new StorageError(`작품 "${work.title}"이 휴지통에 있어요. 작품을 먼저 되살려 주세요.`);
+    const from = item.trashedFrom;
+    const parts = work.parts.map((p) => ({ ...p, chapterIds: [...p.chapterIds] }));
+    const target = parts.find((p) => p.id === from?.partId) ?? parts[parts.length - 1];
+    const at = target.id === from?.partId ? Math.min(from.index, target.chapterIds.length) : target.chapterIds.length;
+    target.chapterIds.splice(at, 0, id);
+    const back = strip(item) as Chapter;
+    delete back.trashedFrom;
+    await putQuiet(back, { ...work, parts, updatedAt: Date.now() });
+  } else {
+    await putQuiet(strip(item));
+  }
+}
+
+function strip<T extends Item>(item: T): T {
+  const copy = { ...item };
+  delete copy.trashedAt;
+  return copy;
+}
+
+// 휴지통 화면에 보일 글. 작품과 같이 버려진 화는 작품 안에 들어 있어서 따로 안 보여요.
+export function trashedItems(all: Item[]): Item[] {
+  const works = new Map(all.filter((i): i is Work => i.kind === "long").map((w) => [w.id, w]));
+  return all
+    .filter((i) => {
+      if (!i.trashedAt) return false;
+      if (i.kind === "chapter" && !i.trashedFrom) {
+        return works.get(i.workId)?.trashedAt !== i.trashedAt;
+      }
+      return true;
+    })
+    .sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
+}
+
+export function daysLeft(trashedAt: number, now: number) {
+  return Math.max(0, TRASH_DAYS - Math.floor((now - trashedAt) / DAY));
+}
+
+// 영구 삭제예요. 되돌릴 수 없어요. 작품이면 그 안의 화(따로 버린 화 포함)와 버전 기록도 지워요.
+export async function purgeItem(id: string) {
   const item = await getItem(id);
   if (!item) return;
   const all = await getAllItems();
@@ -372,10 +477,18 @@ export async function deleteItem(id: string) {
       ...work,
       parts: work.parts.map((p) => ({ ...p, chapterIds: p.chapterIds.filter((c) => c !== id) })),
       lastChapterId: work.lastChapterId === id ? undefined : work.lastChapterId,
-      updatedAt: Date.now(),
     });
   }
   await done(tx);
+}
+
+// 휴지통 비우기. olderThanDays를 주면 그보다 오래된 것만 지워요. 지운 개수를 돌려줘요.
+export async function emptyTrash(olderThanDays?: number): Promise<number> {
+  const all = await getAllItems();
+  const cut = olderThanDays === undefined ? Infinity : Date.now() - olderThanDays * DAY;
+  const list = trashedItems(all).filter((i) => (i.trashedAt ?? 0) <= cut);
+  for (const i of list) await purgeItem(i.id);
+  return list.length;
 }
 
 async function trimVersions(itemId: string) {
@@ -461,6 +574,7 @@ export type Counts = { works: number; chapters: number; short: number; ssul: num
 export function countItems(items: Item[]): Counts {
   const c: Counts = { works: 0, chapters: 0, short: 0, ssul: 0, memo: 0 };
   for (const i of items) {
+    if (i.trashedAt) continue;
     if (i.kind === "long") c.works++;
     else if (i.kind === "chapter") c.chapters++;
     else c[i.kind]++;
