@@ -254,7 +254,7 @@ export function SimpleWriter() {
         value={body}
         placeholder={manual ? "여기에 쓰고 저장 버튼이나 Ctrl+S로 저장해요." : "여기에 쓰면 이 브라우저에 자동으로 저장돼요."}
         aria-label="본문"
-        style={{ fontSize: settings.fontSize }}
+        style={{ fontSize: `${settings.fontPt}pt` }}
         onChange={(e) => {
           dirty.current = true;
           setUnsaved(true);

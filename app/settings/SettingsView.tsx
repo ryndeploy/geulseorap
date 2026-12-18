@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { NOTICE_EVENT } from "../components/Notices";
-import { AUTOSAVE_LABEL, type AutosaveMode, useSettings } from "../components/Settings";
+import { AUTOSAVE_LABEL, type AutosaveMode, FONT_PT_MAX, FONT_PT_MIN, useSettings } from "../components/Settings";
 import { StorageSettings } from "../components/StorageSettings";
 import { useStorage } from "../components/StorageContext";
 import { ThemePicker } from "../components/ThemePicker";
@@ -34,16 +34,16 @@ export function SettingsView() {
             <input
               id="font-size"
               type="range"
-              min={12}
-              max={20}
+              min={FONT_PT_MIN}
+              max={FONT_PT_MAX}
               step={1}
-              value={settings.fontSize}
-              onChange={(e) => update({ fontSize: Number(e.target.value) })}
+              value={settings.fontPt}
+              onChange={(e) => update({ fontPt: Number(e.target.value) })}
             />
-            <span className="value">{settings.fontSize}</span>
+            <span className="value">{settings.fontPt}pt</span>
           </div>
         </div>
-        <p className="preview" style={{ fontSize: settings.fontSize }}>
+        <p className="preview" style={{ fontSize: `${settings.fontPt}pt` }}>
           밤바다에 고래가 떠올랐다. 그날 밤 마을 사람들은 아무도 잠들지 못했다.
         </p>
         <div className="setting-row">

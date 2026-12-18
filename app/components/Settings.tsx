@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 export type AutosaveMode = "pause" | "30" | "60" | "300" | "off";
 
 export type Settings = {
-  fontSize: number; // 12~20
+  fontPt: number; // 본문 글자 크기(pt, 한글과 같은 단위) 8~24
   zoom: number; // 쓰기 화면 확대 80~150(%)
   autosave: AutosaveMode;
   countSpaces: boolean; // 글자 수에 띄어쓰기 넣기
@@ -14,7 +14,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  fontSize: 16,
+  fontPt: 10,
   zoom: 100,
   autosave: "pause",
   countSpaces: true,
@@ -35,7 +35,7 @@ export function readSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
     const s = { ...DEFAULT_SETTINGS, ...raw };
-    s.fontSize = Math.min(20, Math.max(12, Math.round(Number(s.fontSize) || 16)));
+    s.fontPt = Math.min(24, Math.max(8, Math.round(Number(s.fontPt) || 10)));
     s.zoom = Math.min(150, Math.max(80, Math.round((Number(s.zoom) || 100) / 10) * 10));
     if (!(s.autosave in AUTOSAVE_LABEL)) s.autosave = "pause";
     return s;
@@ -76,6 +76,9 @@ export function useSettings() {
   if (!v) throw new Error("SettingsProvider 안에서만 쓸 수 있어요.");
   return v;
 }
+
+export const FONT_PT_MIN = 8;
+export const FONT_PT_MAX = 24;
 
 export function countChars(text: string, countSpaces: boolean) {
   return countSpaces ? text.length : text.replace(/\s/g, "").length;
