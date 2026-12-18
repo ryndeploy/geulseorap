@@ -14,6 +14,8 @@
   --accent-text: #ffffff;
   --warn-soft: #fff4e5;
   --danger: #b3261e;
+  --desk: #e6e6e2;
+  --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.06);
   color-scheme: light;
 }
 
@@ -29,6 +31,8 @@ html[data-theme="dark"] {
   --accent-text: #101010;
   --warn-soft: #3a2f1e;
   --danger: #f2827a;
+  --desk: #121212;
+  --paper-shadow: 0 0 0 1px #2e2e2e, 0 8px 24px rgba(0, 0, 0, 0.4);
   color-scheme: dark;
 }
 
@@ -1361,5 +1365,331 @@ button.add-line {
 
   .chapter-no {
     width: 20px;
+  }
+}
+
+/* ---- 5단계: 쓰기 화면(에디터) ---- */
+
+.editor {
+  --zoom: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--desk);
+}
+
+.ed-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.ed-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.ed-back {
+  flex: none;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.ed-back:hover {
+  background: var(--surface-2);
+}
+
+.ed-where {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-work {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.ed-where select {
+  min-width: 0;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.ed-save {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-state {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ed-state.warn {
+  color: var(--text);
+}
+
+.ed-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ed-tools::-webkit-scrollbar {
+  display: none;
+}
+
+.tool {
+  flex: none;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 15px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tool.word {
+  font-size: 13px;
+}
+
+.tool:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.tool.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tool-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.tool-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tool-size-num {
+  min-width: 26px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 책상 위의 종이. 확대하면 종이가 같이 커져요. */
+.desk {
+  flex: 1;
+  padding: 32px 16px 64px;
+  overflow-x: auto;
+}
+
+.paper {
+  zoom: var(--zoom);
+  width: 794px;
+  max-width: 100%;
+  min-height: 1060px;
+  margin: 0 auto;
+  padding: 72px 84px 96px;
+  background: var(--surface);
+  box-shadow: var(--paper-shadow);
+  border-radius: 2px;
+  line-height: 1.9;
+}
+
+.paper-title {
+  width: 100%;
+  margin: 0 0 24px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.4;
+  outline: none;
+}
+
+.paper-title::placeholder,
+.paper-body p.is-editor-empty:first-child::before {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.paper-body {
+  outline: none;
+  min-height: 800px;
+  white-space: pre-wrap;
+}
+
+.paper-body p {
+  margin: 0;
+}
+
+.paper-body p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.paper-body blockquote {
+  margin: 0.6em 0;
+  padding: 0.2em 0 0.2em 1em;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.paper-body hr {
+  border: 0;
+  margin: 1.4em 0;
+  text-align: center;
+  height: 1.4em;
+}
+
+.paper-body hr::after {
+  content: "* * *";
+  color: var(--muted);
+  letter-spacing: 0.3em;
+}
+
+.paper-body hr.ProseMirror-selectednode {
+  outline: 2px solid var(--accent-soft);
+}
+
+.paper-body ul,
+.paper-body ol {
+  margin: 0.4em 0;
+  padding-left: 1.6em;
+}
+
+.ed-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ed-count {
+  display: flex;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-count b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ed-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-zoom input[type="range"] {
+  width: 120px;
+  accent-color: var(--accent);
+}
+
+.ed-zoom-num {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 860px) {
+  .paper {
+    padding: 48px 40px 72px;
+  }
+}
+
+/* 폰: 종이 대신 화면 전체에 써요. 확대는 쓰지 않아요(글자 크기로 조절). */
+@media (max-width: 640px) {
+  .ed-top {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .ed-work,
+  .ed-where .kind {
+    display: none;
+  }
+  .ed-where select {
+    max-width: 150px;
+  }
+  .ed-state {
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ed-tools {
+    justify-content: flex-start;
+  }
+  .desk {
+    padding: 0;
+  }
+  .paper {
+    zoom: 1;
+    width: 100%;
+    min-height: calc(100vh - 140px);
+    padding: 20px 18px 48px;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .paper-body {
+    min-height: 50vh;
+  }
+  .hide-phone {
+    display: none !important;
   }
 }

@@ -7,6 +7,7 @@ export type AutosaveMode = "pause" | "30" | "60" | "300" | "off";
 
 export type Settings = {
   fontSize: number; // 12~20
+  zoom: number; // 쓰기 화면 확대 80~150(%)
   autosave: AutosaveMode;
   countSpaces: boolean; // 글자 수에 띄어쓰기 넣기
   trashAutoEmpty: boolean; // 30일 지난 휴지통 글 저절로 지우기
@@ -14,6 +15,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   fontSize: 16,
+  zoom: 100,
   autosave: "pause",
   countSpaces: true,
   trashAutoEmpty: true,
@@ -34,6 +36,7 @@ export function readSettings(): Settings {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
     const s = { ...DEFAULT_SETTINGS, ...raw };
     s.fontSize = Math.min(20, Math.max(12, Math.round(Number(s.fontSize) || 16)));
+    s.zoom = Math.min(150, Math.max(80, Math.round((Number(s.zoom) || 100) / 10) * 10));
     if (!(s.autosave in AUTOSAVE_LABEL)) s.autosave = "pause";
     return s;
   } catch {

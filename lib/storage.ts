@@ -10,7 +10,8 @@ export type PieceKind = "short" | "ssul" | "memo";
 type Base = {
   id: string;
   title: string;
-  body: string; // 작품이면 작품 소개, 나머지는 본문
+  body: string; // 작품이면 작품 소개, 나머지는 본문(글자만, 목록 미리보기와 글자 수에 써요)
+  doc?: string; // 에디터 본문(굵게, 정렬 같은 꾸밈까지 담은 HTML). 없으면 body를 그대로 열어요.
   note?: string; // 옆 메모 칸(5단계 에디터에서 써요)
   trashedAt?: number; // 휴지통에 넣은 때. 없으면 휴지통에 없는 글
   createdAt: number;
@@ -34,7 +35,9 @@ export type Version = {
   id: string;
   itemId: string;
   body: string;
-  savedAt: number;
+  doc?: string;
+  savedAt: number; // 이 버전에 마지막으로 저장한 때
+  startedAt?: number; // 이 버전을 처음 남긴 때(10분 묶음의 시작)
 };
 
 export const BACKUP_FORMAT = 2;
@@ -55,6 +58,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const DB_NAME = "geulseorap";
 const DB_VERSION = 1;
 const MAX_VERSIONS_PER_ITEM = 30;
+// 쓰는 동안은 10분마다 버전을 하나씩 남겨요. 그 사이에 저장하면 가장 최근 버전을 고쳐 써요.
+export const VERSION_GAP = 10 * 60 * 1000;
 const SCHEMA = 2; // 글 담는 구조의 판. 2부터 장편이 작품, 부, 화로 나뉘어요.
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -276,17 +281,23 @@ export async function saveItem<T extends Item>(item: T): Promise<T> {
   const before = await getItem(item.id);
   const saved = { ...item, updatedAt: Date.now() };
   const work = saved.kind === "chapter" ? await getItem(saved.workId) : undefined;
+  const changed = !before || before.body !== saved.body || (before.doc ?? "") !== (saved.doc ?? "");
+  const latest = changed ? (await getVersions(saved.id))[0] : undefined;
   const tx = db.transaction(["items", "versions"], "readwrite");
   tx.objectStore("items").put(saved);
   if (work && work.kind === "long") {
     tx.objectStore("items").put({ ...work, updatedAt: saved.updatedAt, lastChapterId: saved.id });
   }
-  if (!before || before.body !== saved.body) {
+  if (changed) {
+    const start = latest ? (latest.startedAt ?? latest.savedAt) : 0;
+    const reuse = latest && saved.updatedAt - start < VERSION_GAP;
     tx.objectStore("versions").put({
-      id: newId(),
+      id: reuse ? latest.id : newId(),
       itemId: saved.id,
       body: saved.body,
+      ...(saved.doc ? { doc: saved.doc } : {}),
       savedAt: saved.updatedAt,
+      startedAt: reuse ? start : saved.updatedAt,
     } satisfies Version);
   }
   await done(tx);

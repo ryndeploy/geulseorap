@@ -102,12 +102,18 @@ function Fab({ pathname }: { pathname: string }) {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // 글을 열면 한글처럼 쓰기 화면이 창 전체를 써요. 메뉴는 숨기고 "← 목록"으로 돌아가요.
+  const editing = pathname.startsWith("/write");
 
   return (
     <SettingsProvider>
       <StorageProvider>
         <NewPieceProvider>
           <FirstVisitNotice />
+          {editing ? (
+            children
+          ) : (
+            <>
           <div className="shell">
             <Sidebar pathname={pathname} />
             <div className="content">{children}</div>
@@ -126,6 +132,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
+            </>
+          )}
         </NewPieceProvider>
       </StorageProvider>
     </SettingsProvider>
