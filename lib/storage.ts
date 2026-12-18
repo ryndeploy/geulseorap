@@ -38,6 +38,7 @@ export type Version = {
   doc?: string;
   savedAt: number; // 이 버전에 마지막으로 저장한 때
   startedAt?: number; // 이 버전을 처음 남긴 때(10분 묶음의 시작)
+  label?: string; // "되돌리기 전 글"처럼 따로 붙인 이름
 };
 
 export const BACKUP_FORMAT = 2;
@@ -610,6 +611,41 @@ async function trimVersions(itemId: string) {
   list.sort((a, b) => b.savedAt - a.savedAt);
   for (const old of list.slice(MAX_VERSIONS_PER_ITEM)) store.delete(old.id);
   await done(tx);
+}
+
+// 예전 기록으로 되돌려요. 지금 글은 "되돌리기 전 글"로 기록에 따로 남겨서 언제든 다시 돌아올 수 있어요.
+export async function restoreVersion<T extends Item>(itemId: string, versionId: string): Promise<T> {
+  const item = (await getItem(itemId)) as T | undefined;
+  const v = (await getVersions(itemId)).find((x) => x.id === versionId);
+  if (!item || !v) throw new StorageError("기록을 찾지 못했어요.");
+  const now = Date.now();
+  const next = { ...item, body: v.body, updatedAt: now + 1 } as T;
+  if (v.doc) next.doc = v.doc;
+  else delete next.doc;
+  const db = await openDb();
+  const tx = db.transaction(["items", "versions"], "readwrite");
+  tx.objectStore("versions").put({
+    id: newId(),
+    itemId,
+    body: item.body,
+    ...(item.doc ? { doc: item.doc } : {}),
+    savedAt: now,
+    startedAt: now,
+    label: "되돌리기 전 글",
+  } satisfies Version);
+  tx.objectStore("items").put(next);
+  tx.objectStore("versions").put({
+    id: newId(),
+    itemId,
+    body: v.body,
+    ...(v.doc ? { doc: v.doc } : {}),
+    savedAt: now + 1,
+    startedAt: now + 1,
+    label: "되돌린 글",
+  } satisfies Version);
+  await done(tx);
+  await trimVersions(itemId);
+  return next;
 }
 
 export async function getVersions(itemId: string): Promise<Version[]> {

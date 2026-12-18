@@ -14,6 +14,7 @@ import {
   chaptersOf,
   getAllItems,
   KIND_LABEL,
+  restoreVersion,
   saveItem,
   trashItem,
   updateNote,
@@ -30,6 +31,7 @@ import { ParagraphPanel } from "./ParagraphPanel";
 import { NumberChip } from "./NumberChip";
 import { FONTS, findFont } from "./fonts";
 import { useStorage } from "../components/StorageContext";
+import { VersionPanel } from "./VersionPanel";
 
 const BACK_HREF: Record<string, string> = { short: "/short/", ssul: "/ssul/", memo: "/memo/", long: "/long/", chapter: "/long/" };
 const BACK_LABEL: Record<string, string> = { short: "단편", ssul: "썰", memo: "메모장", long: "장편", chapter: "장편" };
@@ -69,6 +71,7 @@ export function Writer() {
   const workNoteDirty = useRef(false);
   const loadedId = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [historyAt, setHistoryAt] = useState<number | null>(null); // 버전 기록을 연 때(열려 있지 않으면 null)
 
   const editor = useEditor(
     {
@@ -239,6 +242,38 @@ export function Writer() {
     router.push(`/write/?id=${encodeURIComponent(ch.id)}`);
   };
 
+  // 버전 기록을 열기 전에 지금 글을 저장해 둬요(자동 저장이 꺼져 있어도 비교는 에디터 글로 해요).
+  const openHistory = async () => {
+    if (!manual) await saveRef.current();
+    setHistoryAt(Date.now());
+  };
+  const closeHistory = useCallback(() => setHistoryAt(null), []);
+
+  // 예전 기록으로 되돌려요. 저장하지 않은 글이 있으면 먼저 저장해서 "되돌리기 전 글"로 남게 해요.
+  const restore = async (versionId: string) => {
+    if (!data || data === "missing") return;
+    await saveRef.current();
+    const next = await restoreVersion(data.item.id, versionId);
+    dirty.current = false;
+    loadedId.current = null;
+    setData((d) => (d && d !== "missing" ? { ...d, item: next } : d));
+    setText(next.body);
+    setUnsaved(false);
+    setSavedAt(next.updatedAt);
+    setHistoryAt(null);
+    await refresh();
+    say("예전 기록으로 되돌렸어요. 되돌리기 전 글도 기록에 남아 있어요.");
+  };
+
+  const copyText = async (t: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      say("글을 복사했어요.");
+    } catch {
+      say("복사하지 못했어요. 브라우저가 막았을 수 있어요.");
+    }
+  };
+
   const markDirty = () => {
     dirty.current = true;
     setUnsaved(true);
@@ -352,7 +387,12 @@ export function Writer() {
           >
             메모{noteCount ? <span className="side-badge">{noteCount}</span> : null}
           </button>
-          <span className={unsaved ? "ed-state warn" : "ed-state"} aria-live="polite">
+          <button
+            className={unsaved ? "ed-state ed-state-btn warn" : "ed-state ed-state-btn"}
+            aria-live="polite"
+            onClick={openHistory}
+            title="버전 기록 보기"
+          >
             {unsaved ? (
               manual ? "저장 안 됨" : "쓰는 중"
             ) : savedAt === "saving" ? (
@@ -363,12 +403,13 @@ export function Writer() {
                 <span className="hide-phone"> · {timeLabel(savedAt)}</span>
               </>
             )}
-          </span>
+          </button>
           <button className="small primary" onClick={() => save()} disabled={!unsaved} title="Ctrl+S">
             저장
           </button>
           <MoreMenu
             items={[
+              { label: "버전 기록 보기", onClick: openHistory },
               { label: work ? "이 화를 휴지통으로" : "휴지통으로 버리기", onClick: () => throwAway("item"), danger: true },
               { label: "작품 전체를 휴지통으로", onClick: () => throwAway("work"), danger: true, hidden: !work },
             ]}
@@ -433,6 +474,18 @@ export function Writer() {
         />
       ) : null}
       </div>
+
+      {historyAt !== null ? (
+        <VersionPanel
+          itemId={item.id}
+          current={text}
+          openedAt={historyAt}
+          countOf={(t) => countChars(t, settings.countSpaces)}
+          onClose={closeHistory}
+          onRestore={restore}
+          onCopy={copyText}
+        />
+      ) : null}
 
       <footer className="ed-bottom">
         <span className="ed-count">
