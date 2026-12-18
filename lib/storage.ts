@@ -1,16 +1,27 @@
 // 글서랍 저장소: 글은 이 브라우저 안(IndexedDB)에만 저장돼요.
 // 서버로 보내는 것은 없어요.
 
-export type Kind = "long" | "short" | "ssul" | "memo";
+// 장편은 "작품" 하나에 여러 "부"가 있고, 부마다 "화"가 순서대로 들어가요.
+// 화는 따로 저장해서 화마다 버전 기록이 남아요.
+// 단편, 썰, 메모는 글 하나가 그대로 한 칸이에요.
+export type Kind = "long" | "chapter" | "short" | "ssul" | "memo";
+export type PieceKind = "short" | "ssul" | "memo";
 
-export type Item = {
+type Base = {
   id: string;
-  kind: Kind;
   title: string;
-  body: string;
+  body: string; // 작품이면 작품 소개, 나머지는 본문
+  note?: string; // 옆 메모 칸(5단계 에디터에서 써요)
   createdAt: number;
   updatedAt: number;
 };
+
+export type Part = { id: string; title: string; chapterIds: string[] };
+
+export type Work = Base & { kind: "long"; parts: Part[]; lastChapterId?: string };
+export type Chapter = Base & { kind: "chapter"; workId: string };
+export type Piece = Base & { kind: PieceKind; tags: string[] };
+export type Item = Work | Chapter | Piece;
 
 export type Version = {
   id: string;
@@ -19,23 +30,28 @@ export type Version = {
   savedAt: number;
 };
 
+export const BACKUP_FORMAT = 2;
+
 export type Backup = {
   app: "geulseorap";
-  format: 1;
+  format: typeof BACKUP_FORMAT;
   exportedAt: number;
   items: Item[];
   versions: Version[];
 };
 
+export class StorageError extends Error {}
+
 const DB_NAME = "geulseorap";
 const DB_VERSION = 1;
 const MAX_VERSIONS_PER_ITEM = 30;
+const SCHEMA = 2; // 글 담는 구조의 판. 2부터 장편이 작품, 부, 화로 나뉘어요.
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -51,11 +67,16 @@ function openDb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => {
+    req.onerror = () => reject(req.error);
+  })
+    .then(async (db) => {
+      await upgradeStored(db);
+      return db;
+    })
+    .catch((e) => {
       dbPromise = null;
-      reject(req.error);
-    };
-  });
+      throw e;
+    });
   return dbPromise;
 }
 
@@ -81,7 +102,113 @@ export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
 
-// ---- 글 ----
+// ---- 예전 구조를 새 구조로 ----
+
+// 1단계까지는 장편도 글 하나에 본문 하나였어요. 그런 글은
+// "1부" 안의 "1화"로 옮기고, 버전 기록도 그 화로 옮겨요.
+// 화의 id를 작품 id에서 만들어서, 같은 예전 백업을 두 번 불러와도 화가 겹치지 않아요.
+export function upgradeItems(
+  rawItems: unknown[],
+  rawVersions: unknown[],
+): { items: Item[]; versions: Version[] } {
+  const items: Item[] = [];
+  const moved = new Map<string, string>();
+  for (const raw of rawItems) {
+    const it = raw as Record<string, unknown>;
+    if (!it || typeof it.id !== "string") continue;
+    const base = {
+      id: it.id,
+      title: typeof it.title === "string" ? it.title : "",
+      body: typeof it.body === "string" ? it.body : "",
+      ...(typeof it.note === "string" ? { note: it.note } : {}),
+      createdAt: typeof it.createdAt === "number" ? it.createdAt : Date.now(),
+      updatedAt: typeof it.updatedAt === "number" ? it.updatedAt : Date.now(),
+    };
+    if (it.kind === "long") {
+      if (Array.isArray(it.parts)) {
+        items.push({ ...base, kind: "long", parts: it.parts as Part[], ...(typeof it.lastChapterId === "string" ? { lastChapterId: it.lastChapterId } : {}) });
+        continue;
+      }
+      const chapterId = `${base.id}-1`;
+      items.push({
+        ...base,
+        kind: "long",
+        body: "",
+        parts: [{ id: `${base.id}-p1`, title: "1부", chapterIds: [chapterId] }],
+        lastChapterId: chapterId,
+      });
+      items.push({ ...base, id: chapterId, kind: "chapter", workId: base.id, title: "1화" });
+      moved.set(base.id, chapterId);
+    } else if (it.kind === "chapter" && typeof it.workId === "string") {
+      items.push({ ...base, kind: "chapter", workId: it.workId });
+    } else {
+      const kind: PieceKind = it.kind === "short" || it.kind === "ssul" ? it.kind : "memo";
+      const tags = Array.isArray(it.tags) ? it.tags.filter((t): t is string => typeof t === "string") : [];
+      items.push({ ...base, kind, tags });
+    }
+  }
+  const versions: Version[] = [];
+  for (const raw of rawVersions) {
+    const v = raw as Version;
+    if (!v || typeof v.id !== "string" || typeof v.itemId !== "string") continue;
+    versions.push({ ...v, itemId: moved.get(v.itemId) ?? v.itemId });
+  }
+  return { items, versions };
+}
+
+// 작품의 부 목록과 실제 화가 어긋나 있으면 맞춰요.
+// (백업을 합칠 때 한쪽에만 있는 화가 생길 수 있어서요.)
+export function repairWorks(items: Item[]): Item[] {
+  const out = items.map((i) => (i.kind === "long" ? { ...i, parts: i.parts.map((p) => ({ ...p, chapterIds: [...p.chapterIds] })) } : i));
+  const works = new Map(out.filter((i): i is Work => i.kind === "long").map((w) => [w.id, w]));
+  const chapters = out.filter((i): i is Chapter => i.kind === "chapter");
+  const chapterIds = new Set(chapters.map((c) => c.id));
+  for (const w of works.values()) {
+    const seen = new Set<string>();
+    for (const p of w.parts) {
+      p.chapterIds = p.chapterIds.filter((id) => chapterIds.has(id) && !seen.has(id) && seen.add(id));
+    }
+    if (w.parts.length === 0) w.parts.push({ id: newId(), title: "1부", chapterIds: [] });
+  }
+  for (const c of chapters) {
+    let w = works.get(c.workId);
+    if (!w) {
+      w = {
+        id: c.workId,
+        kind: "long",
+        title: "되찾은 작품",
+        body: "",
+        parts: [{ id: newId(), title: "1부", chapterIds: [] }],
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      };
+      works.set(w.id, w);
+      out.push(w);
+    }
+    if (!w.parts.some((p) => p.chapterIds.includes(c.id))) {
+      w.parts[w.parts.length - 1].chapterIds.push(c.id);
+    }
+  }
+  return out;
+}
+
+async function upgradeStored(db: IDBDatabase) {
+  const schema = (await result(db.transaction("meta").objectStore("meta").get("schema"))) as number | undefined;
+  if (schema === SCHEMA) return;
+  const read = db.transaction(["items", "versions"]);
+  const rawItems = await result(read.objectStore("items").getAll());
+  const rawVersions = await result(read.objectStore("versions").getAll());
+  const { items, versions } = upgradeItems(rawItems, rawVersions);
+  const tx = db.transaction(["items", "versions", "meta"], "readwrite");
+  tx.objectStore("items").clear();
+  tx.objectStore("versions").clear();
+  for (const it of repairWorks(items)) tx.objectStore("items").put(it);
+  for (const v of versions) tx.objectStore("versions").put(v);
+  tx.objectStore("meta").put(SCHEMA, "schema");
+  await done(tx);
+}
+
+// ---- 글 읽기 ----
 
 export async function getAllItems(): Promise<Item[]> {
   const db = await openDb();
@@ -94,13 +221,44 @@ export async function getItem(id: string): Promise<Item | undefined> {
   return (await result(db.transaction("items").objectStore("items").get(id))) as Item | undefined;
 }
 
+async function getWork(workId: string): Promise<Work> {
+  const w = await getItem(workId);
+  if (!w || w.kind !== "long") throw new StorageError("작품을 찾지 못했어요.");
+  return w;
+}
+
+// 작품의 화를 부 순서, 화 순서대로 돌려줘요.
+export function chaptersOf(work: Work, all: Item[]): { part: Part; chapters: Chapter[] }[] {
+  const byId = new Map(all.filter((i): i is Chapter => i.kind === "chapter").map((c) => [c.id, c]));
+  return work.parts.map((part) => ({
+    part,
+    chapters: part.chapterIds.map((id) => byId.get(id)).filter((c): c is Chapter => !!c),
+  }));
+}
+
+export async function getChapters(workId: string) {
+  return chaptersOf(await getWork(workId), await getAllItems());
+}
+
+// 목록에 보이는 글(작품, 단편, 썰, 메모). 화는 작품 안에서만 보여요.
+export function topItems(all: Item[]): Exclude<Item, Chapter>[] {
+  return all.filter((i): i is Exclude<Item, Chapter> => i.kind !== "chapter");
+}
+
+// ---- 글 저장 ----
+
 // 글을 저장하고, 본문이 바뀌었으면 버전 기록도 하나 남겨요.
-export async function saveItem(item: Item): Promise<Item> {
+// 화를 저장하면 그 작품도 "최근에 쓴 글"이 되고, 마지막으로 쓴 화를 기억해요.
+export async function saveItem<T extends Item>(item: T): Promise<T> {
   const db = await openDb();
   const before = await getItem(item.id);
   const saved = { ...item, updatedAt: Date.now() };
+  const work = saved.kind === "chapter" ? await getItem(saved.workId) : undefined;
   const tx = db.transaction(["items", "versions"], "readwrite");
   tx.objectStore("items").put(saved);
+  if (work && work.kind === "long") {
+    tx.objectStore("items").put({ ...work, updatedAt: saved.updatedAt, lastChapterId: saved.id });
+  }
   if (!before || before.body !== saved.body) {
     tx.objectStore("versions").put({
       id: newId(),
@@ -113,6 +271,111 @@ export async function saveItem(item: Item): Promise<Item> {
   await trimVersions(saved.id);
   await markFirstSave();
   return saved;
+}
+
+async function putQuiet(...list: Item[]) {
+  const db = await openDb();
+  const tx = db.transaction("items", "readwrite");
+  for (const it of list) tx.objectStore("items").put(it);
+  await done(tx);
+}
+
+function blank(title: string) {
+  const now = Date.now();
+  return { id: newId(), title, body: "", createdAt: now, updatedAt: now };
+}
+
+// 새 작품은 "1부"와 빈 "1화"를 하나 넣어서 만들어요. 바로 쓰기 시작할 수 있게요.
+export async function createWork(title: string): Promise<{ work: Work; chapter: Chapter }> {
+  const w = blank(title.trim() || "제목 없는 작품");
+  const chapter: Chapter = { ...blank("1화"), kind: "chapter", workId: w.id };
+  const work: Work = {
+    ...w,
+    kind: "long",
+    parts: [{ id: newId(), title: "1부", chapterIds: [chapter.id] }],
+    lastChapterId: chapter.id,
+  };
+  await putQuiet(work, chapter);
+  await markFirstSave();
+  return { work, chapter };
+}
+
+export async function createPiece(kind: PieceKind, title: string): Promise<Piece> {
+  const piece: Piece = { ...blank(title.trim() || "제목 없음"), kind, tags: [] };
+  await putQuiet(piece);
+  await markFirstSave();
+  return piece;
+}
+
+export async function addPart(workId: string, title?: string): Promise<Part> {
+  const work = await getWork(workId);
+  const part: Part = { id: newId(), title: title?.trim() || `${work.parts.length + 1}부`, chapterIds: [] };
+  await putQuiet({ ...work, parts: [...work.parts, part], updatedAt: Date.now() });
+  return part;
+}
+
+export async function renamePart(workId: string, partId: string, title: string) {
+  const work = await getWork(workId);
+  const parts = work.parts.map((p) => (p.id === partId ? { ...p, title: title.trim() || p.title } : p));
+  await putQuiet({ ...work, parts, updatedAt: Date.now() });
+}
+
+// 화가 남아 있는 부는 지우지 않아요. 글이 같이 사라지지 않게요.
+export async function deletePart(workId: string, partId: string) {
+  const work = await getWork(workId);
+  const part = work.parts.find((p) => p.id === partId);
+  if (!part) return;
+  if (part.chapterIds.length > 0) {
+    throw new StorageError("화가 남아 있는 부는 지울 수 없어요. 화를 다른 부로 옮기거나 지운 뒤에 지워 주세요.");
+  }
+  if (work.parts.length === 1) throw new StorageError("작품에는 부가 하나는 있어야 해요.");
+  await putQuiet({ ...work, parts: work.parts.filter((p) => p.id !== partId), updatedAt: Date.now() });
+}
+
+// 부 맨 뒤에 새 화를 붙여요. 이름을 안 주면 작품 전체에서 몇 번째 화인지로 이름을 지어요.
+export async function addChapter(workId: string, partId: string, title?: string): Promise<Chapter> {
+  const work = await getWork(workId);
+  const total = work.parts.reduce((n, p) => n + p.chapterIds.length, 0);
+  const chapter: Chapter = { ...blank(title?.trim() || `${total + 1}화`), kind: "chapter", workId };
+  const parts = work.parts.map((p) => (p.id === partId ? { ...p, chapterIds: [...p.chapterIds, chapter.id] } : p));
+  if (!parts.some((p) => p.chapterIds.includes(chapter.id))) throw new StorageError("부를 찾지 못했어요.");
+  await putQuiet(chapter, { ...work, parts, updatedAt: chapter.updatedAt });
+  return chapter;
+}
+
+// 화를 다른 자리로 옮겨요. 같은 부 안에서 순서를 바꿀 때도 써요.
+export async function moveChapter(workId: string, chapterId: string, toPartId: string, toIndex: number) {
+  const work = await getWork(workId);
+  if (!work.parts.some((p) => p.id === toPartId)) throw new StorageError("부를 찾지 못했어요.");
+  const parts = work.parts.map((p) => ({ ...p, chapterIds: p.chapterIds.filter((id) => id !== chapterId) }));
+  const target = parts.find((p) => p.id === toPartId)!;
+  const at = Math.max(0, Math.min(toIndex, target.chapterIds.length));
+  target.chapterIds.splice(at, 0, chapterId);
+  await putQuiet({ ...work, parts, updatedAt: Date.now() });
+}
+
+// 글을 지워요. 작품을 지우면 그 안의 화와 버전 기록도 같이 지워져요.
+export async function deleteItem(id: string) {
+  const item = await getItem(id);
+  if (!item) return;
+  const all = await getAllItems();
+  const ids = item.kind === "long" ? [id, ...all.filter((i) => i.kind === "chapter" && i.workId === id).map((i) => i.id)] : [id];
+  const work = item.kind === "chapter" ? await getItem(item.workId) : undefined;
+  const db = await openDb();
+  const index = db.transaction("versions").objectStore("versions").index("itemId");
+  const versionKeys = (await Promise.all(ids.map((itemId) => result(index.getAllKeys(itemId))))).flat();
+  const tx = db.transaction(["items", "versions"], "readwrite");
+  for (const itemId of ids) tx.objectStore("items").delete(itemId);
+  for (const k of versionKeys) tx.objectStore("versions").delete(k);
+  if (work && work.kind === "long") {
+    tx.objectStore("items").put({
+      ...work,
+      parts: work.parts.map((p) => ({ ...p, chapterIds: p.chapterIds.filter((c) => c !== id) })),
+      lastChapterId: work.lastChapterId === id ? undefined : work.lastChapterId,
+      updatedAt: Date.now(),
+    });
+  }
+  await done(tx);
 }
 
 async function trimVersions(itemId: string) {
@@ -156,7 +419,7 @@ async function markFirstSave() {
 }
 
 export async function requestPersist(): Promise<boolean> {
-  if (!navigator.storage?.persist) return false;
+  if (typeof navigator === "undefined" || !navigator.storage?.persist) return false;
   try {
     if (await navigator.storage.persisted()) return true;
     return await navigator.storage.persist();
@@ -191,6 +454,30 @@ export async function maybePrivateWindow(): Promise<boolean> {
   return usage.quota < 200 * 1024 * 1024;
 }
 
+// ---- 개수 ----
+
+export type Counts = { works: number; chapters: number; short: number; ssul: number; memo: number };
+
+export function countItems(items: Item[]): Counts {
+  const c: Counts = { works: 0, chapters: 0, short: 0, ssul: 0, memo: 0 };
+  for (const i of items) {
+    if (i.kind === "long") c.works++;
+    else if (i.kind === "chapter") c.chapters++;
+    else c[i.kind]++;
+  }
+  return c;
+}
+
+export function countLabel(items: Item[]): string {
+  const c = countItems(items);
+  const parts: string[] = [];
+  if (c.works) parts.push(`장편 ${c.works}편(화 ${c.chapters}개)`);
+  if (c.short) parts.push(`단편 ${c.short}편`);
+  if (c.ssul) parts.push(`썰 ${c.ssul}개`);
+  if (c.memo) parts.push(`메모 ${c.memo}개`);
+  return parts.length ? parts.join(", ") : "아직 없어요";
+}
+
 // ---- 백업 ----
 
 export async function makeBackup(): Promise<Backup> {
@@ -198,10 +485,10 @@ export async function makeBackup(): Promise<Backup> {
   const tx = db.transaction(["items", "versions"]);
   const items = (await result(tx.objectStore("items").getAll())) as Item[];
   const versions = (await result(tx.objectStore("versions").getAll())) as Version[];
-  return { app: "geulseorap", format: 1, exportedAt: Date.now(), items, versions };
+  return { app: "geulseorap", format: BACKUP_FORMAT, exportedAt: Date.now(), items, versions };
 }
 
-export async function downloadBackup(): Promise<number> {
+export async function downloadBackup(): Promise<string> {
   const backup = await makeBackup();
   const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -215,11 +502,12 @@ export async function downloadBackup(): Promise<number> {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   await setMeta("lastBackupAt", backup.exportedAt);
-  return backup.items.length;
+  return countLabel(backup.items);
 }
 
 export class BackupError extends Error {}
 
+// 예전 판(1)의 백업 파일도 열려요. 읽으면서 새 구조로 바꿔요.
 export function readBackup(text: string): Backup {
   let data: unknown;
   try {
@@ -227,21 +515,36 @@ export function readBackup(text: string): Backup {
   } catch {
     throw new BackupError("글서랍 백업 파일이 아니에요.");
   }
-  const b = data as Partial<Backup>;
+  const b = data as Record<string, unknown>;
   if (b?.app !== "geulseorap" || !Array.isArray(b.items) || !Array.isArray(b.versions)) {
     throw new BackupError("글서랍 백업 파일이 아니에요.");
   }
-  if (b.format !== 1) {
+  if (typeof b.format !== "number" || b.format > BACKUP_FORMAT) {
     throw new BackupError("이 백업 파일은 더 새로운 글서랍에서 만들어져서 열 수 없어요.");
   }
-  return b as Backup;
+  const { items, versions } = upgradeItems(b.items, b.versions);
+  return {
+    app: "geulseorap",
+    format: BACKUP_FORMAT,
+    exportedAt: typeof b.exportedAt === "number" ? b.exportedAt : Date.now(),
+    items: repairWorks(items),
+    versions,
+  };
 }
 
 // merge: 기존 글에 합치기. 같은 글이 있으면 더 최근에 고친 쪽을 남겨요.
 // replace: 이 브라우저의 글을 전부 지우고 백업으로 바꿔요.
-export async function restoreBackup(backup: Backup, mode: "merge" | "replace") {
+// 돌려주는 값은 들어온 글을 "장편 1편(화 3개), 썰 2개"처럼 적은 말이에요.
+export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): Promise<string> {
+  const current = mode === "merge" ? await getAllItems() : [];
+  const mine = new Map(current.map((i) => [i.id, i]));
+  const incoming = backup.items.filter((item) => {
+    const old = mine.get(item.id);
+    return !old || item.updatedAt > old.updatedAt;
+  });
+  for (const item of incoming) mine.set(item.id, item);
+  const merged = repairWorks([...mine.values()]);
   const db = await openDb();
-  const current = new Map((await getAllItems()).map((i) => [i.id, i]));
   const tx = db.transaction(["items", "versions"], "readwrite");
   const items = tx.objectStore("items");
   const versions = tx.objectStore("versions");
@@ -249,21 +552,15 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace") {
     items.clear();
     versions.clear();
   }
-  let added = 0;
-  for (const item of backup.items) {
-    const mine = mode === "merge" ? current.get(item.id) : undefined;
-    if (!mine || item.updatedAt > mine.updatedAt) {
-      items.put(item);
-      added++;
-    }
-  }
+  for (const item of merged) items.put(item);
   for (const v of backup.versions) versions.put(v);
   await done(tx);
-  return added;
+  return countLabel(incoming);
 }
 
 export const KIND_LABEL: Record<Kind, string> = {
   long: "장편",
+  chapter: "화",
   short: "단편",
   ssul: "썰",
   memo: "메모",

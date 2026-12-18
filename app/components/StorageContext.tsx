@@ -36,9 +36,9 @@ export function StorageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const backup = useCallback(async () => {
-    const count = await downloadBackup();
+    const label = await downloadBackup();
     await refresh();
-    say(`글 ${count}개를 백업 파일로 받았어요.`);
+    say(label === "아직 없어요" ? "백업 파일을 받았어요. 아직 저장된 글은 없어요." : `백업 파일을 받았어요. ${label}`);
   }, [refresh, say]);
 
   return (

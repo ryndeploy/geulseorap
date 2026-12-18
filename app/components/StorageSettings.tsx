@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BackupError,
+  countLabel,
   getMeta,
   getUsage,
   isPersisted,
@@ -10,16 +11,17 @@ import {
   restoreBackup,
   setMeta,
   type Backup,
+  type Item,
 } from "@/lib/storage";
 import { dateLabel, sizeLabel, timeLabel } from "./format";
 
 export function StorageSettings({
-  itemCount,
+  items,
   lastBackupAt,
   onBackup,
   onRestored,
 }: {
-  itemCount: number;
+  items: Item[];
   lastBackupAt: number | null;
   onBackup: () => void;
   onRestored: (message: string) => void;
@@ -36,7 +38,7 @@ export function StorageSettings({
     getUsage().then(setUsage);
     isPersisted().then(setPersisted);
     getMeta<boolean>("reminderOff").then((off) => setReminderOn(!off));
-  }, [itemCount, lastBackupAt]);
+  }, [items, lastBackupAt]);
 
   const toggleReminder = async () => {
     const next = !reminderOn;
@@ -63,8 +65,10 @@ export function StorageSettings({
     setConfirmReplace(false);
     onRestored(
       mode === "replace"
-        ? `백업의 글 ${pending.items.length}개로 바꿨어요.`
-        : `백업에서 글 ${added}개를 합쳤어요.`,
+        ? `백업의 글로 바꿨어요. ${countLabel(pending.items)}`
+        : added === "아직 없어요"
+          ? "합쳤어요. 이 브라우저에 있는 글이 모두 더 최근 것이라 바뀐 글은 없어요."
+          : `백업에서 합쳤어요. ${added}`,
     );
   };
 
@@ -84,7 +88,7 @@ export function StorageSettings({
       <dl className="facts">
         <div>
           <dt>저장된 글</dt>
-          <dd>{itemCount}개</dd>
+          <dd>{countLabel(items)}</dd>
         </div>
         <div>
           <dt>마지막 백업</dt>
@@ -116,8 +120,8 @@ export function StorageSettings({
         />
       </div>
       <p className="hint">
-        전체 백업에는 장편, 단편, 썰, 메모와 버전 기록이 다 들어가요. 글서랍으로 다시 불러오는
-        파일이에요.
+        전체 백업에는 장편(작품, 부, 화), 단편, 썰, 메모와 버전 기록이 다 들어가요. 글서랍으로
+        다시 불러오는 파일이에요. 예전에 받은 백업 파일도 그대로 열려요.
       </p>
 
       <label className="switch">
@@ -132,8 +136,9 @@ export function StorageSettings({
           <div className="dialog">
             <h2 id="restore-title">백업 불러오기</h2>
             <p>
-              {dateLabel(pending.exportedAt)} {timeLabel(pending.exportedAt)}에 받은 백업이에요. 글{" "}
-              {pending.items.length}개가 들어 있어요.
+              {dateLabel(pending.exportedAt)} {timeLabel(pending.exportedAt)}에 받은 백업이에요.
+            </p>
+            <p className="hint">들어 있는 글: {countLabel(pending.items)}
             </p>
             {!confirmReplace ? (
               <>
@@ -154,8 +159,8 @@ export function StorageSettings({
             ) : (
               <>
                 <p className="error">
-                  이 브라우저에 있는 글 {itemCount}개가 지워지고 백업의 글로 바뀌어요. 지워진 글은
-                  되돌릴 수 없어요.
+                  이 브라우저에 있는 글이 모두 지워지고 백업의 글로 바뀌어요. 지워진 글은 되돌릴 수
+                  없어요. 지금 있는 글: {countLabel(items)}
                 </p>
                 <div className="row">
                   <button className="danger" onClick={() => restore("replace")}>

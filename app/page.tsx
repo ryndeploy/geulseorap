@@ -25,7 +25,7 @@ export default function Home() {
         </p>
       </section>
       <StorageSettings
-        itemCount={items.length}
+        items={items}
         lastBackupAt={lastBackupAt}
         onBackup={backup}
         onRestored={async (m) => {
