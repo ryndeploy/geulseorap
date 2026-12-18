@@ -103,8 +103,13 @@ export function Writer() {
     if (!editor || !data || data === "missing") return;
     if (loadedId.current === data.item.id) return;
     loadedId.current = data.item.id;
-    editor.commands.setContent(data.item.doc ?? textToHtml(data.item.body), { emitUpdate: false });
-    editor.commands.focus("end");
+    // 불러온 글은 되돌리기 기록에 넣지 않아요(되돌리기로 글이 비지 않게).
+    editor
+      .chain()
+      .setMeta("addToHistory", false)
+      .setContent(data.item.doc ?? textToHtml(data.item.body), { emitUpdate: false })
+      .focus("end")
+      .run();
   }, [editor, data]);
 
   const save = useCallback(async () => {
