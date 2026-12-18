@@ -46,7 +46,7 @@ export function Writer() {
   const [text, setText] = useState("");
   const [rev, setRev] = useState(0); // 본문이 바뀔 때마다 1씩 올라가요(자동 저장 신호).
   const [unsaved, setUnsaved] = useState(false);
-  const [status, setStatus] = useState("");
+  const [savedAt, setSavedAt] = useState<number | "saving">(0);
   const dirty = useRef(false);
   const loadedId = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,7 +90,7 @@ export function Writer() {
       setTitle(item.title);
       setText(item.body);
       setUnsaved(false);
-      setStatus(`저장됨 · ${timeLabel(item.updatedAt)}`);
+      setSavedAt(item.updatedAt);
       dirty.current = false;
     });
     return () => {
@@ -116,12 +116,12 @@ export function Writer() {
     if (!editor || !data || data === "missing" || !dirty.current) return;
     dirty.current = false;
     setUnsaved(false);
-    setStatus("저장 중");
+    setSavedAt("saving");
     const body = plainText(editor);
     const doc = editor.isEmpty ? "" : editor.getHTML();
     const saved = await saveItem({ ...data.item, title, body, doc });
     setData((d) => (d && d !== "missing" ? { ...d, item: saved } : d));
-    setStatus(`이 브라우저에 저장됨 · ${timeLabel(saved.updatedAt)}`);
+    setSavedAt(saved.updatedAt);
     refresh();
   }, [editor, data, title, refresh]);
 
@@ -267,7 +267,18 @@ export function Writer() {
         </div>
 
         <div className="ed-save">
-          <span className={unsaved ? "ed-state warn" : "ed-state"}>{unsaved ? (manual ? "저장 안 됨" : "쓰는 중") : status}</span>
+          <span className={unsaved ? "ed-state warn" : "ed-state"} aria-live="polite">
+            {unsaved ? (
+              manual ? "저장 안 됨" : "쓰는 중"
+            ) : savedAt === "saving" ? (
+              "저장 중"
+            ) : (
+              <>
+                <span className="hide-phone">이 브라우저에 </span>저장됨
+                <span className="hide-phone"> · {timeLabel(savedAt)}</span>
+              </>
+            )}
+          </span>
           <button className="small primary" onClick={() => save()} disabled={!unsaved} title="Ctrl+S">
             저장
           </button>

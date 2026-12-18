@@ -1682,6 +1682,9 @@ button.add-line {
   .ed-tools {
     justify-content: flex-start;
   }
+  .editor {
+    background: var(--surface);
+  }
   .desk {
     padding: 0;
   }
