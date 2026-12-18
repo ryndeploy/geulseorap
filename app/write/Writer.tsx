@@ -363,7 +363,7 @@ export function Writer() {
   const openPreview = () => setPreview(editor && !editor.isEmpty ? editor.getHTML() : "");
   const enterFocus = () => {
     setFocus({ at: Date.now(), base: countNow });
-    document.documentElement.requestFullscreen?.().catch(() => {});
+    document.documentElement.requestFullscreen?.().then(() => { wasFull.current = true; }).catch(() => {});
     editor?.commands.focus();
   };
   const saveLabel = unsaved ? (manual ? "저장 안 됨" : "쓰는 중") : savedAt === "saving" ? "저장 중" : "저장됨";
