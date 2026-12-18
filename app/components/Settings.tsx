@@ -11,6 +11,8 @@ export type Settings = {
   autosave: AutosaveMode;
   countSpaces: boolean; // 글자 수에 띄어쓰기 넣기
   trashAutoEmpty: boolean; // 30일 지난 휴지통 글 저절로 지우기
+  sideList: boolean; // 쓰기 화면 왼쪽 화 목록 열어 두기
+  sideNote: boolean; // 쓰기 화면 오른쪽 메모 열어 두기
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -19,6 +21,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autosave: "pause",
   countSpaces: true,
   trashAutoEmpty: true,
+  sideList: false,
+  sideNote: false,
 };
 
 export const AUTOSAVE_LABEL: Record<AutosaveMode, string> = {
@@ -38,6 +42,8 @@ export function readSettings(): Settings {
     s.fontPt = Math.min(24, Math.max(8, Math.round(Number(s.fontPt) || 10)));
     s.zoom = Math.min(150, Math.max(80, Math.round((Number(s.zoom) || 100) / 10) * 10));
     if (!(s.autosave in AUTOSAVE_LABEL)) s.autosave = "pause";
+    s.sideList = s.sideList === true;
+    s.sideNote = s.sideNote === true;
     return s;
   } catch {
     return DEFAULT_SETTINGS;

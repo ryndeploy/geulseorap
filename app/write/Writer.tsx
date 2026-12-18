@@ -9,10 +9,22 @@ import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/r
 import StarterKit from "@tiptap/starter-kit";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
-import { chaptersOf, getAllItems, KIND_LABEL, saveItem, trashItem, type Item, type Work } from "@/lib/storage";
-import { charsLabel, timeLabel } from "../components/format";
+import {
+  addChapter,
+  chaptersOf,
+  getAllItems,
+  KIND_LABEL,
+  saveItem,
+  trashItem,
+  updateNote,
+  type Item,
+  type Piece,
+  type Work,
+} from "@/lib/storage";
+import { charsLabel, quoted, timeLabel } from "../components/format";
 import { MoreMenu } from "../components/MoreMenu";
-import { FONT_PT_MAX, FONT_PT_MIN, useSettings } from "../components/Settings";
+import { countChars, FONT_PT_MAX, FONT_PT_MIN, useSettings } from "../components/Settings";
+import { ChapterPanel, NotePanel } from "./SidePanels";
 import { Sheet } from "../components/MoreMenu";
 import { ALIGNS, DEFAULT_FORMAT, ParagraphFormatExtension, type Align, type ParagraphFormat } from "./paragraphFormat";
 import { useStorage } from "../components/StorageContext";
@@ -45,11 +57,14 @@ export function Writer() {
   const manual = settings.autosave === "off";
   const [data, setData] = useState<Loaded | null | "missing">(null);
   const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [workNote, setWorkNote] = useState("");
   const [text, setText] = useState("");
   const [rev, setRev] = useState(0); // 본문이 바뀔 때마다 1씩 올라가요(자동 저장 신호).
   const [unsaved, setUnsaved] = useState(false);
   const [savedAt, setSavedAt] = useState<number | "saving">(0);
   const dirty = useRef(false);
+  const workNoteDirty = useRef(false);
   const loadedId = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -92,6 +107,9 @@ export function Writer() {
       const work = item.kind === "chapter" ? (all.find((i) => i.id === item.workId) as Work | undefined) : undefined;
       setData({ item, work, all });
       setTitle(item.title);
+      setNote(item.note ?? "");
+      setWorkNote(work?.note ?? "");
+      workNoteDirty.current = false;
       setText(item.body);
       setUnsaved(false);
       setSavedAt(item.updatedAt);
@@ -121,13 +139,23 @@ export function Writer() {
     dirty.current = false;
     setUnsaved(false);
     setSavedAt("saving");
+    // 작품 전체 메모를 먼저 저장하고 화를 저장해요(화를 저장할 때 작품도 같이 고쳐지니까 차례대로).
+    if (data.work && workNoteDirty.current) {
+      workNoteDirty.current = false;
+      await updateNote(data.work.id, workNote);
+    }
     const body = plainText(editor);
     const doc = editor.isEmpty ? "" : editor.getHTML();
-    const saved = await saveItem({ ...data.item, title, body, doc });
-    setData((d) => (d && d !== "missing" ? { ...d, item: saved } : d));
+    const next = { ...data.item, title, body, doc };
+    if (note.trim()) next.note = note;
+    else delete next.note;
+    const saved = await saveItem(next);
+    setData((d) =>
+      d && d !== "missing" ? { ...d, item: saved, work: d.work ? { ...d.work, note: workNote.trim() ? workNote : undefined } : d.work } : d,
+    );
     setSavedAt(saved.updatedAt);
     refresh();
-  }, [editor, data, title, refresh]);
+  }, [editor, data, title, note, workNote, refresh]);
 
   const saveRef = useRef(save);
   useEffect(() => {
@@ -142,7 +170,7 @@ export function Writer() {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [title, rev, settings.autosave]);
+  }, [title, note, workNote, rev, settings.autosave]);
 
   // 30초, 1분, 5분마다 저장해요.
   useEffect(() => {
@@ -195,6 +223,23 @@ export function Writer() {
     router.push(href);
   };
 
+  // 화 목록에서 새 화를 더하고 바로 그 화를 열어요.
+  const addAndOpen = async (partId: string) => {
+    if (!data || data === "missing" || !data.work) return;
+    if (manual && dirty.current && !window.confirm("저장하지 않은 글이 있어요. 저장하지 않고 새 화로 갈까요?")) return;
+    if (!manual) await saveRef.current();
+    dirty.current = false;
+    const ch = await addChapter(data.work.id, partId);
+    await refresh();
+    say(`${quoted(ch.title, "을/를")} 더했어요.`);
+    router.push(`/write/?id=${encodeURIComponent(ch.id)}`);
+  };
+
+  const markDirty = () => {
+    dirty.current = true;
+    setUnsaved(true);
+  };
+
   const throwAway = async (what: "item" | "work") => {
     if (!data || data === "missing") return;
     await saveRef.current();
@@ -228,6 +273,12 @@ export function Writer() {
   const withSpaces = text.length;
   const noSpaces = text.replace(/\s/g, "").length;
   const sheets = Math.ceil(withSpaces / 200);
+  const attached = work
+    ? all.filter((i): i is Piece => i.kind === "memo" && !i.trashedAt && i.attachedTo === work.id)
+    : [];
+  const showList = !!work && settings.sideList;
+  const showNote = settings.sideNote;
+  const noteCount = (note.trim() ? 1 : 0) + (work && workNote.trim() ? 1 : 0) + attached.length;
 
   return (
     <div className="editor" style={{ "--zoom": settings.zoom / 100 } as React.CSSProperties}>
@@ -243,6 +294,16 @@ export function Writer() {
         >
           ← {work ? "작품" : BACK_LABEL[item.kind]}
         </Link>
+        {work ? (
+          <button
+            className={showList ? "small side-toggle on" : "small side-toggle"}
+            aria-pressed={showList}
+            onClick={() => update({ sideList: !settings.sideList })}
+            title="화 목록 열고 닫기"
+          >
+            목록
+          </button>
+        ) : null}
 
         <div className="ed-where">
           <span className={`kind kind-${work ? "long" : item.kind}`}>{work ? "장편" : KIND_LABEL[item.kind]}</span>
@@ -271,6 +332,14 @@ export function Writer() {
         </div>
 
         <div className="ed-save">
+          <button
+            className={showNote ? "small side-toggle on" : "small side-toggle"}
+            aria-pressed={showNote}
+            onClick={() => update({ sideNote: !settings.sideNote })}
+            title="메모 열고 닫기"
+          >
+            메모{noteCount ? <span className="side-badge">{noteCount}</span> : null}
+          </button>
           <span className={unsaved ? "ed-state warn" : "ed-state"} aria-live="polite">
             {unsaved ? (
               manual ? "저장 안 됨" : "쓰는 중"
@@ -298,6 +367,19 @@ export function Writer() {
       <Toolbar editor={editor} fontPt={settings.fontPt} setFontPt={(n) => update({ fontPt: n })} />
       </div>
 
+      <div className="ed-body">
+      {showList && work ? (
+        <ChapterPanel
+          work={work}
+          groups={groups}
+          currentId={item.id}
+          currentChars={settings.countSpaces ? withSpaces : noSpaces}
+          countOf={(t) => countChars(t, settings.countSpaces)}
+          onOpen={(cid) => go(`/write/?id=${encodeURIComponent(cid)}`)}
+          onAdd={addAndOpen}
+          onClose={() => update({ sideList: false })}
+        />
+      ) : null}
       <div className="desk">
         <article className="paper" style={{ fontSize: `${settings.fontPt}pt` }}>
           <input
@@ -306,8 +388,7 @@ export function Writer() {
             placeholder={work ? "화 제목" : "제목"}
             aria-label="제목"
             onChange={(e) => {
-              dirty.current = true;
-              setUnsaved(true);
+              markDirty();
               setTitle(e.target.value);
             }}
             onKeyDown={(e) => {
@@ -319,6 +400,26 @@ export function Writer() {
           />
           <EditorContent editor={editor} />
         </article>
+      </div>
+      {showNote ? (
+        <NotePanel
+          work={work}
+          note={note}
+          setNote={(v) => {
+            markDirty();
+            setNote(v);
+          }}
+          workNote={workNote}
+          setWorkNote={(v) => {
+            markDirty();
+            workNoteDirty.current = true;
+            setWorkNote(v);
+          }}
+          attached={attached}
+          onOpen={(mid) => go(`/write/?id=${encodeURIComponent(mid)}`)}
+          onClose={() => update({ sideNote: false })}
+        />
+      ) : null}
       </div>
 
       <footer className="ed-bottom">

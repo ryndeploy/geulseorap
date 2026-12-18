@@ -12,7 +12,7 @@ type Base = {
   title: string;
   body: string; // 작품이면 작품 소개, 나머지는 본문(글자만, 목록 미리보기와 글자 수에 써요)
   doc?: string; // 에디터 본문(굵게, 정렬 같은 꾸밈까지 담은 HTML). 없으면 body를 그대로 열어요.
-  note?: string; // 옆 메모 칸(5단계 에디터에서 써요)
+  note?: string; // 쓰기 화면 옆 메모 칸에 적은 것
   trashedAt?: number; // 휴지통에 넣은 때. 없으면 휴지통에 없는 글
   createdAt: number;
   updatedAt: number;
@@ -363,6 +363,16 @@ export async function deletePart(workId: string, partId: string) {
   }
   if (work.parts.length === 1) throw new StorageError("작품에는 부가 하나는 있어야 해요.");
   await putQuiet({ ...work, parts: work.parts.filter((p) => p.id !== partId), updatedAt: Date.now() });
+}
+
+// 옆 메모 칸만 고쳐요. 본문이 아니라서 버전 기록은 남기지 않아요.
+export async function updateNote(id: string, note: string) {
+  const item = await getItem(id);
+  if (!item) throw new StorageError("글을 찾지 못했어요.");
+  const next = { ...item, updatedAt: Date.now() };
+  if (note.trim()) next.note = note;
+  else delete next.note;
+  await putQuiet(next);
 }
 
 // 부 맨 뒤에 새 화를 붙여요. 이름을 안 주면 작품 전체에서 몇 번째 화인지로 이름을 지어요.

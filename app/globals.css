@@ -1372,10 +1372,204 @@ button.add-line {
 
 .editor {
   --zoom: 1;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--desk);
+}
+/* 가운데 종이와 양옆 칸. 종이 쪽만 위아래로 스크롤돼요. */
+.ed-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+/* 좁은 화면에서는 옆 칸이 종이 위에 떠요. 종이가 좁아지지 않게요. */
+@media (max-width: 1100px) {
+  .ed-side {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 15;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  }
+  .ed-side-left {
+    left: 0;
+  }
+  .ed-side-right {
+    right: 0;
+  }
+}
+@media (max-width: 640px) {
+  .ed-side-left,
+  .ed-side-right {
+    width: 100%;
+    border: 0;
+  }
+  .side-note textarea {
+    font-size: 16px;
+  }
+}
+.ed-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  font-size: 14px;
+}
+.ed-side-left {
+  width: 248px;
+  border-right: 1px solid var(--border);
+}
+.ed-side-right {
+  width: 300px;
+  border-left: 1px solid var(--border);
+}
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.side-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px 24px;
+}
+.side-part + .side-part {
+  margin-top: 12px;
+}
+.side-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.side-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.side-item {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.side-item:hover {
+  background: var(--accent-soft);
+}
+.side-item.here {
+  background: var(--accent-soft);
+  font-weight: 600;
+  cursor: default;
+}
+.side-no {
+  flex: none;
+  min-width: 1.6em;
+  font-size: 12px;
+  color: var(--muted);
+}
+.side-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.side-empty {
+  margin: 4px 8px;
+}
+.side-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.side-note span,
+.side-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.side-note textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 120px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.6;
+}
+.side-attached {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.side-memo {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.side-memo summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.side-memo p {
+  margin: 6px 0 8px;
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.side-foot {
+  margin-top: 16px;
+  font-size: 12px;
+}
+.side-toggle.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.side-badge {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .ed-head {
@@ -1530,8 +1724,9 @@ button.add-line {
 /* 책상 위의 종이. 확대하면 종이가 같이 커져요. */
 .desk {
   flex: 1;
+  min-width: 0;
   padding: 32px 16px 64px;
-  overflow-x: auto;
+  overflow: auto;
 }
 
 .paper {
