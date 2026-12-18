@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { chaptersOf, topItems, trashItem, type Work } from "@/lib/storage";
-import { charsLabel, whenLabel } from "../components/format";
+import { charsLabel, quoted, whenLabel } from "../components/format";
 import { MoreMenu } from "../components/MoreMenu";
 import { useNewPiece } from "../components/NewPiece";
 import { countChars, useSettings } from "../components/Settings";
@@ -88,7 +88,7 @@ export function WorkList() {
                             onClick: async () => {
                               await trashItem(w.id);
                               await refresh();
-                              say(`"${w.title}"을 휴지통으로 옮겼어요. 안의 화도 같이 옮겨졌고, 휴지통에서 되살릴 수 있어요.`);
+                              say(`${quoted(w.title, "을/를", "제목 없는 작품")} 휴지통으로 옮겼어요. 안의 화도 같이 옮겨졌고, 휴지통에서 되살릴 수 있어요.`);
                             },
                           },
                         ]}

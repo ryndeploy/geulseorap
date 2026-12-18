@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { changePieceKind, KIND_LABEL, topItems, trashItem, type Piece, type PieceKind, type Work } from "@/lib/storage";
-import { charsLabel, whenLabel } from "./format";
+import { charsLabel, quoted, whenLabel } from "./format";
 import { MoreMenu } from "./MoreMenu";
 import { AttachSheet, TagSheet, ToChapterSheet } from "./MoveSheets";
 import { useNewPiece } from "./NewPiece";
@@ -85,13 +85,13 @@ export function PieceBoard({ kind }: { kind: PieceKind }) {
   const throwAway = async (p: Piece) => {
     await trashItem(p.id);
     await refresh();
-    say(`"${p.title}"을 휴지통으로 옮겼어요. 휴지통에서 되살릴 수 있어요.`);
+    say(`${quoted(p.title, "을/를")} 휴지통으로 옮겼어요. 휴지통에서 되살릴 수 있어요.`);
   };
 
   const toShort = async (p: Piece) => {
     await changePieceKind(p.id, "short");
     await refresh();
-    say(`"${p.title}"을 단편으로 옮겼어요. 단편 서랍에 있어요.`);
+    say(`${quoted(p.title, "을/를")} 단편으로 옮겼어요. 단편 서랍에 있어요.`);
   };
 
   return (

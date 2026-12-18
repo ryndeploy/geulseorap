@@ -13,6 +13,7 @@ import {
   type Piece,
   type Work,
 } from "@/lib/storage";
+import { quoted } from "./format";
 import { Sheet } from "./MoreMenu";
 import { useStorage } from "./StorageContext";
 
@@ -80,7 +81,7 @@ export function ToChapterSheet({ piece, onClose, onDone }: { piece: Piece; onClo
     try {
       const id = await pieceToChapter(piece.id, workId || undefined, part?.id);
       await refresh();
-      say(workId ? `"${work?.title}" ${part?.title} 맨 뒤 화로 옮겼어요.` : `"${piece.title}" 작품을 새로 만들어 1화로 넣었어요.`);
+      say(workId ? `${quoted(work?.title)} ${part?.title} 맨 뒤 화로 옮겼어요.` : `${quoted(piece.title)} 작품을 새로 만들어 1화로 넣었어요.`);
       onDone(id);
     } catch (e) {
       say(e instanceof StorageError ? e.message : "옮기지 못했어요.");
@@ -134,7 +135,7 @@ export function AttachSheet({ memo, onClose }: { memo: Piece; onClose: () => voi
     await attachMemo(memo.id, workId || undefined);
     await refresh();
     const w = works.find((x) => x.id === workId);
-    say(w ? `"${w.title}"에 붙였어요. 작품 화면에서도 보여요.` : "작품에서 뗐어요.");
+    say(w ? `${quoted(w.title)}에 붙였어요. 작품 화면에서도 보여요.` : "작품에서 뗐어요.");
     onClose();
   };
 

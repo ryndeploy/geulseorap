@@ -20,7 +20,7 @@ import {
   type Piece,
   type Work,
 } from "@/lib/storage";
-import { charsLabel, whenLabel } from "../../components/format";
+import { charsLabel, josa, quoted, whenLabel } from "../../components/format";
 import { MoreMenu, Sheet } from "../../components/MoreMenu";
 import { countChars, useSettings } from "../../components/Settings";
 import { useStorage } from "../../components/StorageContext";
@@ -162,7 +162,7 @@ export function WorkView() {
                   run(async () => {
                     await trashItem(work.id);
                     router.push("/long/");
-                  }, `"${work.title}"을 휴지통으로 옮겼어요. 안의 화도 같이 옮겨졌고, 휴지통에서 되살릴 수 있어요.`),
+                  }, `${quoted(work.title, "을/를", "제목 없는 작품")} 휴지통으로 옮겼어요. 안의 화도 같이 옮겨졌고, 휴지통에서 되살릴 수 있어요.`),
               },
             ]}
           />
@@ -214,7 +214,7 @@ export function WorkView() {
                     {
                       label: "이 부 지우기",
                       danger: true,
-                      onClick: () => run(() => deletePart(work.id, g.part.id), `${g.part.title}를 지웠어요.`),
+                      onClick: () => run(() => deletePart(work.id, g.part.id), `${josa(g.part.title, "을/를")} 지웠어요.`),
                     },
                   ]}
                 />
@@ -255,7 +255,7 @@ export function WorkView() {
                                 onClick: () =>
                                   run(
                                     () => trashItem(c.id),
-                                    `"${c.title}"을 휴지통으로 옮겼어요. 되살리면 이 자리로 돌아와요.`,
+                                    `${quoted(c.title, "을/를")} 휴지통으로 옮겼어요. 되살리면 이 자리로 돌아와요.`,
                                   ),
                               },
                             ]}
@@ -271,7 +271,7 @@ export function WorkView() {
                 onClick={() =>
                   run(async () => {
                     const ch = await addChapter(work.id, g.part.id);
-                    say(`${g.part.title}에 "${ch.title}"을 더했어요.`);
+                    say(`${g.part.title}에 ${quoted(ch.title, "을/를")} 더했어요.`);
                   })
                 }
               >
@@ -279,7 +279,7 @@ export function WorkView() {
               </button>
             </section>
           ))}
-          <button onClick={() => run(async () => say(`"${(await addPart(work.id)).title}"를 더했어요.`))}>+ 부 더하기</button>
+          <button onClick={() => run(async () => say(`${quoted((await addPart(work.id)).title, "을/를")} 더했어요.`))}>+ 부 더하기</button>
           <p className="hint">↑ ↓ 버튼으로 화 순서를 바꿔요. 부의 맨 위나 맨 아래에서 누르면 옆 부로 넘어가요.</p>
         </div>
 
@@ -300,7 +300,7 @@ export function WorkView() {
                     <span className="recent-title">{m.title}</span>
                     <span className="recent-where">{m.body.trim().split("\n")[0] || "비어 있어요"}</span>
                   </Link>
-                  <button className="small" onClick={() => run(() => attachMemo(m.id), `"${m.title}"을 뗐어요.`)}>
+                  <button className="small" onClick={() => run(() => attachMemo(m.id), `${quoted(m.title, "을/를")} 뗐어요.`)}>
                     떼기
                   </button>
                 </li>
@@ -345,7 +345,7 @@ export function WorkView() {
                   key={m.id}
                   onClick={() => {
                     setAttachOpen(false);
-                    run(() => attachMemo(m.id, work.id), `"${m.title}"을 붙였어요.`);
+                    run(() => attachMemo(m.id, work.id), `${quoted(m.title, "을/를")} 붙였어요.`);
                   }}
                 >
                   <strong>{m.title}</strong>

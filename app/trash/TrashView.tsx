@@ -11,7 +11,7 @@ import {
   trashedItems,
   type Item,
 } from "@/lib/storage";
-import { dateLabel } from "../components/format";
+import { dateLabel, quoted } from "../components/format";
 import { useSettings } from "../components/Settings";
 import { useStorage } from "../components/StorageContext";
 import { useNow } from "../components/useNow";
@@ -38,7 +38,7 @@ export function TrashView() {
     try {
       await restoreItem(i.id);
       await refresh();
-      say(`"${name(i)}"을 되살렸어요.`);
+      say(`${quoted(name(i), "을/를")} 되살렸어요.`);
     } catch (e) {
       say(e instanceof StorageError ? e.message : "되살리지 못했어요.");
     }
@@ -48,7 +48,7 @@ export function TrashView() {
     if (!ask) return;
     if (ask.kind === "one") {
       await purgeItem(ask.item.id);
-      say(`"${name(ask.item)}"을 영구 삭제했어요.`);
+      say(`${quoted(name(ask.item), "을/를")} 영구 삭제했어요.`);
     } else {
       const n = await emptyTrash();
       say(`휴지통에서 ${n}개를 영구 삭제했어요.`);
@@ -115,7 +115,7 @@ export function TrashView() {
             <p>
               {ask.kind === "all"
                 ? `휴지통에 있는 ${list.length}개가 모두 지워져요.`
-                : `"${name(ask.item)}"이 지워져요.`}{" "}
+                : `${quoted(name(ask.item), "이/가")} 지워져요.`}{" "}
               {(ask.kind === "all" || ask.item.kind === "long") && "장편 작품은 안의 화와 버전 기록도 같이 지워져요. "}
               지운 글은 되돌릴 수 없어요.
             </p>
