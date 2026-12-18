@@ -57,7 +57,10 @@ export function VersionPanel({ itemId, current, openedAt, countOf, onClose, onRe
 
   const list = versions ?? [];
   const nowIndex = list.findIndex((v) => v.body === current);
-  const index = Math.max(0, list.findIndex((v) => v.id === picked));
+  // 처음에는 지금 글과 다른 가장 최근 기록을 골라 둬요.
+  const firstDiff = list.findIndex((v) => v.body !== current);
+  const found = list.findIndex((v) => v.id === picked);
+  const index = found >= 0 ? found : Math.max(0, firstDiff);
   const version = list[index];
   const older = list[index + 1];
 
@@ -171,8 +174,8 @@ export function VersionPanel({ itemId, current, openedAt, countOf, onClose, onRe
                       : "바로 전 기록에서 이 기록까지 바뀐 곳이에요."}
                 {count && !same ? (
                   <span className="vp-badge">
-                    <span className="vp-add">+{count.added}자</span>
-                    <span className="vp-del">−{count.removed}자</span>
+                    {count.added ? <span className="vp-add">+{count.added}자</span> : null}
+                    {count.removed ? <span className="vp-del">−{count.removed}자</span> : null}
                   </span>
                 ) : null}
               </p>

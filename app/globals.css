@@ -2581,3 +2581,28 @@ html[data-theme="dark"] .vp-add {
     padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
   }
 }
+
+.vp-foot button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.vp-p + .vp-p {
+  margin-top: 4px;
+}
+
+html[data-theme="dark"] .vp-text ins {
+  background: rgba(111, 179, 157, 0.32);
+}
+
+html[data-theme="dark"] .vp-p.add {
+  background: rgba(111, 179, 157, 0.14);
+}
+
+html[data-theme="dark"] .vp-text del {
+  background: rgba(242, 130, 122, 0.22);
+}
+
+html[data-theme="dark"] .vp-p.del {
+  background: rgba(242, 130, 122, 0.1);
+}

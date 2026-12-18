@@ -291,7 +291,8 @@ export async function saveItem<T extends Item>(item: T): Promise<T> {
   }
   if (changed) {
     const start = latest ? (latest.startedAt ?? latest.savedAt) : 0;
-    const reuse = latest && saved.updatedAt - start < VERSION_GAP;
+    // 되돌리기로 따로 이름 붙인 기록은 덮어쓰지 않고 새 기록을 남겨요.
+    const reuse = latest && !latest.label && saved.updatedAt - start < VERSION_GAP;
     tx.objectStore("versions").put({
       id: reuse ? latest.id : newId(),
       itemId: saved.id,
@@ -622,17 +623,24 @@ export async function restoreVersion<T extends Item>(itemId: string, versionId: 
   const next = { ...item, body: v.body, updatedAt: now + 1 } as T;
   if (v.doc) next.doc = v.doc;
   else delete next.doc;
+  // 지금 글이 이미 맨 위 기록과 같으면 그 기록에 이름만 붙이고, 아니면 새로 남겨요.
+  const latest = (await getVersions(itemId))[0];
+  const sameAsLatest = !!latest && latest.body === item.body && (latest.doc ?? "") === (item.doc ?? "");
   const db = await openDb();
   const tx = db.transaction(["items", "versions"], "readwrite");
-  tx.objectStore("versions").put({
-    id: newId(),
-    itemId,
-    body: item.body,
-    ...(item.doc ? { doc: item.doc } : {}),
-    savedAt: now,
-    startedAt: now,
-    label: "되돌리기 전 글",
-  } satisfies Version);
+  tx.objectStore("versions").put(
+    sameAsLatest
+      ? { ...latest, label: "되돌리기 전 글" }
+      : ({
+          id: newId(),
+          itemId,
+          body: item.body,
+          ...(item.doc ? { doc: item.doc } : {}),
+          savedAt: now,
+          startedAt: now,
+          label: "되돌리기 전 글",
+        } satisfies Version),
+  );
   tx.objectStore("items").put(next);
   tx.objectStore("versions").put({
     id: newId(),
