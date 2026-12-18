@@ -5,6 +5,7 @@ import { downloadBackup, getAllItems, getMeta, type Item } from "@/lib/storage";
 
 type StorageState = {
   items: Item[];
+  loaded: boolean;
   lastBackupAt: number | null;
   refresh: () => Promise<void>;
   backup: () => Promise<void>;
@@ -15,6 +16,7 @@ const Ctx = createContext<StorageState | null>(null);
 
 export function StorageProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -22,6 +24,7 @@ export function StorageProvider({ children }: { children: React.ReactNode }) {
     const [list, last] = await Promise.all([getAllItems(), getMeta<number>("lastBackupAt")]);
     setItems(list);
     setLastBackupAt(last ?? null);
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export function StorageProvider({ children }: { children: React.ReactNode }) {
   }, [refresh, say]);
 
   return (
-    <Ctx.Provider value={{ items, lastBackupAt, refresh, backup, say }}>
+    <Ctx.Provider value={{ items, loaded, lastBackupAt, refresh, backup, say }}>
       {children}
       {toast && (
         <div className="toast" role="status">
