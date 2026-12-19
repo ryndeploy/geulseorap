@@ -34,6 +34,9 @@ import { useStorage } from "../components/StorageContext";
 import { VersionPanel } from "./VersionPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { FocusBar } from "./FocusBar";
+import { SB_EDIT_EVENT, SpecialBlock } from "./specialBlock";
+import { BlockDialog, type BlockStart } from "./BlockDialog";
+import { isKind, normalize, type BlockData, type Kind } from "./blocks";
 
 const BACK_HREF: Record<string, string> = { short: "/short/", ssul: "/ssul/", memo: "/memo/", long: "/long/", chapter: "/long/" };
 const BACK_LABEL: Record<string, string> = { short: "단편", ssul: "썰", memo: "메모장", long: "장편", chapter: "장편" };
@@ -77,6 +80,7 @@ export function Writer() {
   const [preview, setPreview] = useState<string | null>(null); // 미리보기로 보는 글(닫혀 있으면 null)
   const [focus, setFocus] = useState<{ at: number; base: number } | null>(null); // 집중 모드를 켠 때와 그때 글자 수
   const wasFull = useRef(false);
+  const [block, setBlock] = useState<BlockStart | null>(null); // 특수 블록 창(닫혀 있으면 null)
 
   const editor = useEditor(
     {
@@ -89,6 +93,7 @@ export function Writer() {
         FontSize,
         ParagraphFormatExtension,
         Focus.configure({ className: "has-focus", mode: "shallowest" }),
+        SpecialBlock,
         Placeholder.configure({
           placeholder: () => (manual ? "여기에 쓰고 저장 버튼이나 Ctrl+S로 저장해요." : "여기에 쓰면 이 브라우저에 자동으로 저장돼요."),
         }),
@@ -236,6 +241,51 @@ export function Writer() {
     if (typeof document !== "undefined" && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }, []);
   const closePreview = useCallback(() => setPreview(null), []);
+  const closeBlock = useCallback(() => setBlock(null), []);
+
+  // 블록의 "고치기"를 누르면 그 블록 내용을 창에 띄워요.
+  useEffect(() => {
+    const onEdit = (e: Event) => {
+      const pos = (e as CustomEvent<number>).detail;
+      const node = typeof pos === "number" ? editor?.state.doc.nodeAt(pos) : null;
+      if (!node || node.type.name !== "specialBlock" || !isKind(node.attrs.kind)) return;
+      setBlock({ kind: node.attrs.kind, data: normalize(node.attrs.data), pos });
+    };
+    document.addEventListener(SB_EDIT_EVENT, onEdit);
+    return () => document.removeEventListener(SB_EDIT_EVENT, onEdit);
+  }, [editor]);
+
+  const insertBlock = (kind: Kind, d: BlockData) => {
+    editor?.chain().focus().insertSpecialBlock(kind, d).run();
+    setBlock(null);
+  };
+  const updateBlock = (pos: number, kind: Kind, d: BlockData) => {
+    editor
+      ?.chain()
+      .focus()
+      .command(({ tr }) => {
+        const node = tr.doc.nodeAt(pos);
+        if (!node || node.type.name !== "specialBlock") return false;
+        tr.setNodeMarkup(pos, undefined, { kind, data: d });
+        return true;
+      })
+      .run();
+    setBlock(null);
+  };
+  const deleteBlock = (pos: number) => {
+    editor
+      ?.chain()
+      .focus()
+      .command(({ tr }) => {
+        const node = tr.doc.nodeAt(pos);
+        if (!node || node.type.name !== "specialBlock") return false;
+        tr.delete(pos, pos + node.nodeSize);
+        return true;
+      })
+      .run();
+    setBlock(null);
+    say("블록을 지웠어요. 되돌리기(Ctrl+Z)로 다시 살릴 수 있어요.");
+  };
 
   // 집중 모드에서는 Esc로 나가요. 브라우저 전체 화면을 Esc로 끈 경우에도 같이 나가요.
   const focusOn = focus !== null;
@@ -469,7 +519,7 @@ export function Writer() {
         </div>
       </header>
 
-      <Toolbar editor={editor} fontPt={settings.fontPt} />
+      <Toolbar editor={editor} fontPt={settings.fontPt} onBlock={() => setBlock({})} />
       </div>
 
       <div className="ed-body">
@@ -530,6 +580,7 @@ export function Writer() {
       {preview !== null ? (
         <PreviewPanel title={title} html={preview} chars={countNow} onClose={closePreview} say={say} />
       ) : null}
+      {block ? <BlockDialog start={block} onInsert={insertBlock} onUpdate={updateBlock} onDelete={deleteBlock} onClose={closeBlock} /> : null}
       {focus ? (
         <FocusBar
           written={Math.max(0, countNow - focus.base)}
@@ -672,7 +723,7 @@ function onTextOrParagraph(editor: Editor, fn: (c: ChainedCommands) => ChainedCo
 }
 
 // 꾸미기 도구: 되돌리기, 문단 종류, 글꼴, 글자 크기, 굵게·기울임·밑줄·취소선, 글씨색, 정렬, 들여쓰기, 문단 꾸미기, 인용, 장면 나누기
-function Toolbar({ editor, fontPt }: { editor: Editor | null; fontPt: number }) {
+function Toolbar({ editor, fontPt, onBlock }: { editor: Editor | null; fontPt: number; onBlock: () => void }) {
   const [dialog, setDialog] = useState(false);
   const s = useEditorState({
     editor,
@@ -802,6 +853,8 @@ function Toolbar({ editor, fontPt }: { editor: Editor | null; fontPt: number }) 
       <span className="tool-sep" />
       <Tool ready={ready} on={s?.quote} label="인용" title="인용 문단" className="word" onClick={run((e) => e.chain().focus().toggleBlockquote().run())} />
       <Tool ready={ready} label="장면 나누기" title="장면 나누기 (가운데 구분 표시)" className="word" onClick={run((e) => e.chain().focus().setHorizontalRule().run())} />
+      <span className="tool-sep" />
+      <Tool ready={ready} label="+ 특수 블록" title="특수 블록 넣기: 댓글창, 메신저, 문자, 뉴스, 상태창 같은 화면" className="word tool-accent" onClick={onBlock} />
       {dialog && editor && <ParagraphPanel editor={editor} fontPt={fontPt} onClose={() => setDialog(false)} />}
     </div>
   );

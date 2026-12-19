@@ -3,6 +3,7 @@
 // 미리보기: 쓴 글을 읽는 사람 눈으로 봐요. 컴퓨터/휴대폰 폭, 글자 크기 3단, 올리기용 복사.
 import { useEffect, useState } from "react";
 import { charsLabel } from "../components/format";
+import { blockText, isKind, normalize } from "./blocks";
 
 type View = "desk" | "phone";
 type Size = "s" | "m" | "l";
@@ -29,7 +30,9 @@ export function postingText(html: string) {
   const lines: string[] = [];
   for (const el of Array.from(root.children)) {
     const tag = el.tagName.toLowerCase();
-    if (tag === "hr") lines.push("", "* * *", "");
+    const kind = el.getAttribute("data-sb");
+    if (isKind(kind)) lines.push("", blockText(kind, normalize(el.getAttribute("data-sb-data") ?? "")), "");
+    else if (tag === "hr") lines.push("", "* * *", "");
     else if (tag === "ul" || tag === "ol") {
       for (const li of Array.from(el.children)) lines.push(`- ${(li.textContent ?? "").trim()}`);
     } else if (tag === "blockquote") {
