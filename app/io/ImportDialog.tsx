@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getAllItems, StorageError, topItems, type PieceKind, type Work } from "@/lib/storage";
-import { charsLabel } from "../components/format";
+import { charsLabel, quoted } from "../components/format";
 import { useStorage } from "../components/StorageContext";
 import { ACCEPT, countHeadings, ImportError, importParts, readFileText, splitText, type SplitRule, type Target } from "./importFile";
 
@@ -67,7 +67,16 @@ export function ImportDialog({ workId, piece, onClose }: Props) {
 
   const headings = useMemo(() => (file ? countHeadings(file.text) : 0), [file]);
   const r: SplitRule = rule ?? (headings >= 2 ? "heading" : /\n\s*\n\s*\n\s*\n/.test(file?.text ?? "") ? "blank" : "none");
-  const parts = useMemo(() => (file ? splitText(file.text, r, file.name) : []), [file, r]);
+  // 첫 화 제목 앞에 한 줄만 있으면 작품 제목으로 보고, 화에서는 빼요.
+  const { parts, lead } = useMemo(() => {
+    const all = file ? splitText(file.text, r, file.name) : [];
+    const first = all[0];
+    const lines = first?.body.split("\n").filter((l) => l.trim()) ?? [];
+    if (r === "heading" && all.length > 1 && first.title === "앞부분" && lines.length === 1 && lines[0].trim().length <= 40) {
+      return { parts: all.slice(1), lead: lines[0].trim() };
+    }
+    return { parts: all, lead: "" };
+  }, [file, r]);
   const chars = file ? file.text.replace(/\n/g, "").length : 0;
   const workChoice = pickWork || works[0]?.id || "";
 
@@ -75,7 +84,7 @@ export function ImportDialog({ workId, piece, onClose }: Props) {
     if (!file) return;
     const target: Target =
       dest === "newWork"
-        ? { kind: "newWork", title: (newTitle ?? file.name).trim() || "제목 없는 작품" }
+        ? { kind: "newWork", title: (newTitle ?? (lead || file.name)).trim() || "제목 없는 작품" }
         : dest === "work"
           ? { kind: "work", workId: workChoice }
           : { kind: "piece", piece: dest };
@@ -145,6 +154,7 @@ export function ImportDialog({ workId, piece, onClose }: Props) {
                     <Chip on={r === "none"} onClick={() => setRule("none")} label="나누지 않기" />
                   </div>
                 </div>
+                {lead && <p className="hint io-note">맨 앞 줄 {quoted(lead, "은/는")} 작품 제목으로 쓸게요.</p>}
                 <ol className="io-parts">
                   {parts.slice(0, 60).map((p, i) => (
                     <li key={i}>
@@ -167,7 +177,7 @@ export function ImportDialog({ workId, piece, onClose }: Props) {
                 {dest === "newWork" && (
                   <label className="bd-field io-field">
                     <span>작품 제목</span>
-                    <input value={newTitle ?? file.name} onChange={(e) => setNewTitle(e.target.value)} />
+                    <input value={newTitle ?? (lead || file.name)} onChange={(e) => setNewTitle(e.target.value)} />
                   </label>
                 )}
                 {dest === "work" && works.length > 0 && (
