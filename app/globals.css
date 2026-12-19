@@ -3472,7 +3472,7 @@ html[data-theme="dark"] .sb-result-title {
   color: var(--muted);
 }
 
-.bd-form input:not([type="checkbox"]),
+.bd-form input:not([type="checkbox"]):not([type="color"]),
 .bd-form textarea {
   width: 100%;
   padding: 7px 9px;
@@ -3652,6 +3652,8 @@ html[data-theme="dark"] .sb-result-title {
 }
 
 .bd-custom {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3663,7 +3665,7 @@ html[data-theme="dark"] .sb-result-title {
 .bd-custom input {
   width: 30px;
   height: 26px;
-  padding: 0;
+  padding: 1px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: none;
