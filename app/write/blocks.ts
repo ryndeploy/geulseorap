@@ -23,7 +23,7 @@ export type Row = { name: string; text: string; meta: string; me: boolean; reply
 export type BlockData = { title: string; sub: string; body: string; meta: string; rows: Row[]; hide: boolean };
 
 type FieldKey = "title" | "sub" | "body" | "meta";
-type Field = { label: string; placeholder?: string; long?: boolean };
+type Field = { label: string; placeholder?: string; long?: boolean; after?: boolean }; // after: 줄 목록 아래에 보여요
 type RowSpec = {
   label: string; // 줄 하나를 부르는 말 (댓글, 말풍선 …)
   add: string; // 더하기 버튼 글
@@ -179,7 +179,7 @@ export const BLOCKS: Record<Kind, BlockSpec> = {
     label: "상태창",
     desc: "게임처럼 이름과 수치를 보여 주는 창이에요",
     mark: "상",
-    fields: { title: { label: "창 제목", placeholder: "상태창" }, body: { label: "아래 한마디", long: true } },
+    fields: { title: { label: "창 제목", placeholder: "상태창" }, body: { label: "아래 한마디", long: true, after: true } },
     rows: { label: "항목", add: "항목 더하기", name: "항목 이름", text: "값" },
     sample: data({
       title: "상태창",

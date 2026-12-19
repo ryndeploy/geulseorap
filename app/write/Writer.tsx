@@ -511,6 +511,7 @@ export function Writer() {
             items={[
               { label: "미리보기", onClick: openPreview },
               { label: "집중 모드", onClick: enterFocus },
+              { label: "특수 블록 넣기", onClick: () => setBlock({}) },
               { label: "버전 기록 보기", onClick: openHistory },
               { label: work ? "이 화를 휴지통으로" : "휴지통으로 버리기", onClick: () => throwAway("item"), danger: true },
               { label: "작품 전체를 휴지통으로", onClick: () => throwAway("work"), danger: true, hidden: !work },

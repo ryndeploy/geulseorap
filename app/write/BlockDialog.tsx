@@ -159,13 +159,12 @@ function Form({ kind, data, setData }: { kind: Kind; data: BlockData; setData: (
     set({ rows });
   };
   const rs = spec.rows;
-
-  return (
-    <div className="bd-form">
-      {(Object.keys(spec.fields) as (keyof typeof spec.fields)[]).map((key) => {
-        const f = spec.fields[key];
-        if (!f) return null;
-        return (
+  const keys = Object.keys(spec.fields) as (keyof typeof spec.fields)[];
+  const fieldsOf = (after: boolean) =>
+    keys.map((key) => {
+      const f = spec.fields[key];
+      if (!f || !!f.after !== after) return null;
+      return (
           <label key={key} className="bd-field">
             <span>{f.label}</span>
             {f.long ? (
@@ -174,8 +173,12 @@ function Form({ kind, data, setData }: { kind: Kind; data: BlockData; setData: (
               <input value={data[key]} placeholder={f.placeholder} onChange={(e) => set({ [key]: e.target.value })} />
             )}
           </label>
-        );
-      })}
+      );
+    });
+
+  return (
+    <div className="bd-form">
+      {fieldsOf(false)}
       {spec.hide && (
         <label className="bd-check">
           <input type="checkbox" checked={data.hide} onChange={(e) => set({ hide: e.target.checked })} />
@@ -239,6 +242,7 @@ function Form({ kind, data, setData }: { kind: Kind; data: BlockData; setData: (
           </button>
         </div>
       )}
+      {fieldsOf(true)}
     </div>
   );
 }
