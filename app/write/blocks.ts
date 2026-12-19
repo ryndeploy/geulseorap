@@ -20,7 +20,7 @@ export type Kind =
   | "caption";
 
 export type Row = { name: string; text: string; meta: string; me: boolean; reply: boolean };
-export type BlockData = { title: string; sub: string; body: string; meta: string; rows: Row[]; hide: boolean };
+export type BlockData = { title: string; sub: string; body: string; meta: string; rows: Row[]; hide: boolean; color: string };
 
 type FieldKey = "title" | "sub" | "body" | "meta";
 type Field = { label: string; placeholder?: string; long?: boolean; after?: boolean }; // after: 줄 목록 아래에 보여요
@@ -41,11 +41,26 @@ export type BlockSpec = {
   fields: Partial<Record<FieldKey, Field>>;
   rows?: RowSpec;
   hide?: string; // 이름 가리기 칸 이름
+  color?: string; // 색 고르기 칸 이름
   sample: BlockData;
 };
 
+// 블록 색으로 고를 수 있는 색. 맨 앞이 기본색이에요.
+export const BLOCK_COLORS: { value: string; label: string }[] = [
+  { value: "#4f8fdc", label: "파랑" },
+  { value: "#3fb6a8", label: "청록" },
+  { value: "#4caf6a", label: "초록" },
+  { value: "#d4a72c", label: "금색" },
+  { value: "#e07b39", label: "주황" },
+  { value: "#d9534f", label: "빨강" },
+  { value: "#d966a8", label: "분홍" },
+  { value: "#9b6ddb", label: "보라" },
+  { value: "#9aa3ad", label: "회색" },
+];
+export const isColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+
 const row = (name: string, text: string, meta = "", extra: Partial<Row> = {}): Row => ({ name, text, meta, me: false, reply: false, ...extra });
-const data = (d: Partial<BlockData>): BlockData => ({ title: "", sub: "", body: "", meta: "", rows: [], hide: false, ...d });
+const data = (d: Partial<BlockData>): BlockData => ({ title: "", sub: "", body: "", meta: "", rows: [], hide: false, color: "", ...d });
 
 export const KINDS: Kind[] = [
   "quote",
@@ -181,6 +196,7 @@ export const BLOCKS: Record<Kind, BlockSpec> = {
     mark: "상",
     fields: { title: { label: "창 제목", placeholder: "상태창" }, body: { label: "아래 한마디", long: true, after: true } },
     rows: { label: "항목", add: "항목 더하기", name: "항목 이름", text: "값" },
+    color: "창 색",
     sample: data({
       title: "상태창",
       rows: [row("이름", "윤도윤"), row("체력", "32 / 100"), row("상태", "젖음, 기다리는 중")],
@@ -261,6 +277,7 @@ export function normalize(raw: unknown): BlockData {
     body: str(v.body),
     meta: str(v.meta, 300),
     hide: v.hide === true,
+    color: isColor(v.color) ? v.color.toLowerCase() : "",
     rows: rows.map((r) => {
       const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
       return { name: str(o.name, 200), text: str(o.text), meta: str(o.meta, 200), me: o.me === true, reply: o.reply === true };
@@ -315,7 +332,8 @@ function bubbles(d: BlockData, names: "none" | "others"): Child[] {
 
 // 블록 모양(에디터, 미리보기, 복사가 다 같이 써요)
 export function blockSpec(kind: Kind, d: BlockData): DOMOutputSpec {
-  const attrs = { "data-sb": kind, "data-sb-data": JSON.stringify(d), class: `sb sb-${kind}` };
+  const attrs: Record<string, string> = { "data-sb": kind, "data-sb-data": JSON.stringify(d), class: `sb sb-${kind}` };
+  if (BLOCKS[kind].color && isColor(d.color)) attrs.style = `--sb-c: ${d.color}`;
   return ["div", attrs, ...(blockInner(kind, d).filter(Boolean) as Spec[])] as unknown as DOMOutputSpec;
 }
 

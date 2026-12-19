@@ -3,7 +3,7 @@
 // 특수 블록 고르는 창과 고치는 창. 왼쪽에서 칸을 채우면 오른쪽에 바로 모양이 보여요.
 import { useEffect, useRef, useState } from "react";
 import { DOMSerializer } from "@tiptap/pm/model";
-import { BLOCKS, KINDS, blockSpec, cloneData, type BlockData, type Kind, type Row } from "./blocks";
+import { BLOCKS, BLOCK_COLORS, KINDS, blockSpec, cloneData, isColor, type BlockData, type Kind, type Row } from "./blocks";
 
 export type BlockStart = { kind?: Kind; data?: BlockData; pos?: number };
 
@@ -104,7 +104,7 @@ export function BlockDialog({ start, onInsert, onUpdate, onDelete, onClose }: Pr
 
 function blank(kind: Kind): BlockData {
   const spec = BLOCKS[kind];
-  return { title: "", sub: "", body: "", meta: "", hide: false, rows: spec.rows ? [emptyRow()] : [] };
+  return { title: "", sub: "", body: "", meta: "", hide: false, color: "", rows: spec.rows ? [emptyRow()] : [] };
 }
 
 function Picker({ onPick, onClose }: { onPick: (k: Kind) => void; onClose: () => void }) {
@@ -179,6 +179,7 @@ function Form({ kind, data, setData }: { kind: Kind; data: BlockData; setData: (
   return (
     <div className="bd-form">
       {fieldsOf(false)}
+      {spec.color && <ColorRow label={spec.color} value={data.color} onChange={(color) => set({ color })} />}
       {spec.hide && (
         <label className="bd-check">
           <input type="checkbox" checked={data.hide} onChange={(e) => set({ hide: e.target.checked })} />
@@ -243,6 +244,38 @@ function Form({ kind, data, setData }: { kind: Kind; data: BlockData; setData: (
         </div>
       )}
       {fieldsOf(true)}
+    </div>
+  );
+}
+
+// 블록 색: 자주 쓰는 색 칸과 아무 색이나 고르는 칸. 빈 값이면 기본색이에요.
+function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const current = isColor(value) ? value : BLOCK_COLORS[0].value;
+  return (
+    <div className="bd-field">
+      <span>{label}</span>
+      <div className="bd-colors" role="radiogroup" aria-label={label}>
+        {BLOCK_COLORS.map((c, i) => {
+          const on = current === c.value;
+          return (
+            <button
+              key={c.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={i === 0 ? `${c.label} (기본)` : c.label}
+              title={i === 0 ? `${c.label} (기본)` : c.label}
+              className={`bd-swatch${on ? " on" : ""}`}
+              style={{ background: c.value }}
+              onClick={() => onChange(i === 0 ? "" : c.value)}
+            />
+          );
+        })}
+        <label className="bd-custom" title="다른 색 고르기">
+          <input type="color" value={current} onChange={(e) => onChange(e.target.value.toLowerCase())} aria-label="다른 색 고르기" />
+          다른 색
+        </label>
+      </div>
     </div>
   );
 }
