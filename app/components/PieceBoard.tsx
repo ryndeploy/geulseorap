@@ -11,6 +11,7 @@ import { AttachSheet, TagSheet, ToChapterSheet } from "./MoveSheets";
 import { useNewPiece } from "./NewPiece";
 import { countChars, useSettings } from "./Settings";
 import { useStorage } from "./StorageContext";
+import { ImportDialog } from "../io/ImportDialog";
 import { useNow } from "./useNow";
 
 const TEXT: Record<PieceKind, { title: string; lead: string; empty: string }> = {
@@ -55,6 +56,7 @@ export function PieceBoard({ kind }: { kind: PieceKind }) {
   const [workFilter, setWorkFilter] = useState<string>("");
   const [pop, setPop] = useState<Pop>(null);
   const t = TEXT[kind];
+  const [importing, setImporting] = useState(false);
 
   const top = topItems(items);
   const works = top.filter((i): i is Work => i.kind === "long");
@@ -98,10 +100,16 @@ export function PieceBoard({ kind }: { kind: PieceKind }) {
     <main className="page page-wide">
       <div className="page-head">
         <h1>{t.title}</h1>
-        <button className="primary" onClick={() => openNew(kind)}>
-          + 새 {KIND_LABEL[kind]}
-        </button>
+        <span className="row head-actions">
+          <button className="small" onClick={() => setImporting(true)}>
+            불러오기
+          </button>
+          <button className="primary" onClick={() => openNew(kind)}>
+            + 새 {KIND_LABEL[kind]}
+          </button>
+        </span>
       </div>
+      {importing && <ImportDialog piece={kind} onClose={() => setImporting(false)} />}
       <p className="lead">{t.lead}</p>
 
       {loaded && all.length === 0 ? (

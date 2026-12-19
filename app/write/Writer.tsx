@@ -34,6 +34,8 @@ import { useStorage } from "../components/StorageContext";
 import { VersionPanel } from "./VersionPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { FocusBar } from "./FocusBar";
+import { textToHtml } from "./html";
+import { ExportDialog } from "../io/ExportDialog";
 import { SB_EDIT_EVENT, SpecialBlock } from "./specialBlock";
 import { BlockDialog, type BlockStart } from "./BlockDialog";
 import { isKind, normalize, type BlockData, type Kind } from "./blocks";
@@ -42,17 +44,6 @@ const BACK_HREF: Record<string, string> = { short: "/short/", ssul: "/ssul/", me
 const BACK_LABEL: Record<string, string> = { short: "단편", ssul: "썰", memo: "메모장", long: "장편", chapter: "장편" };
 
 type Loaded = { item: Item; work?: Work; all: Item[] };
-
-const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-// 꾸밈 없이 저장된 예전 글은 줄마다 문단으로 열어요.
-export function textToHtml(text: string) {
-  if (!text) return "";
-  return text
-    .split("\n")
-    .map((line) => (line ? `<p>${escapeHtml(line)}</p>` : "<p></p>"))
-    .join("");
-}
 
 function plainText(editor: Editor) {
   return editor.getText({ blockSeparator: "\n" });
@@ -81,6 +72,7 @@ export function Writer() {
   const [focus, setFocus] = useState<{ at: number; base: number } | null>(null); // 집중 모드를 켠 때와 그때 글자 수
   const wasFull = useRef(false);
   const [block, setBlock] = useState<BlockStart | null>(null); // 특수 블록 창(닫혀 있으면 null)
+  const [exporting, setExporting] = useState(false);
 
   const editor = useEditor(
     {
@@ -479,6 +471,9 @@ export function Writer() {
           <button className="small hide-narrow" onClick={enterFocus} title="도구를 숨기고 글만 보기">
             집중
           </button>
+          <button className="small hide-narrow" onClick={() => setExporting(true)} title="워드, PDF, 텍스트 파일로 받기">
+            내보내기
+          </button>
           <button
             className={showNote ? "small side-toggle on" : "small side-toggle"}
             aria-pressed={showNote}
@@ -512,6 +507,7 @@ export function Writer() {
               { label: "미리보기", onClick: openPreview },
               { label: "집중 모드", onClick: enterFocus },
               { label: "특수 블록 넣기", onClick: () => setBlock({}) },
+              { label: "내보내기", onClick: () => setExporting(true) },
               { label: "버전 기록 보기", onClick: openHistory },
               { label: work ? "이 화를 휴지통으로" : "휴지통으로 버리기", onClick: () => throwAway("item"), danger: true },
               { label: "작품 전체를 휴지통으로", onClick: () => throwAway("work"), danger: true, hidden: !work },
@@ -580,6 +576,15 @@ export function Writer() {
 
       {preview !== null ? (
         <PreviewPanel title={title} html={preview} chars={countNow} onClose={closePreview} say={say} />
+      ) : null}
+      {exporting ? (
+        <ExportDialog
+          itemId={item.id}
+          fontPt={settings.fontPt}
+          onClose={() => setExporting(false)}
+          say={say}
+          current={{ id: item.id, title, html: editor && !editor.isEmpty ? editor.getHTML() : "", note }}
+        />
       ) : null}
       {block ? <BlockDialog start={block} onInsert={insertBlock} onUpdate={updateBlock} onDelete={deleteBlock} onClose={closeBlock} /> : null}
       {focus ? (

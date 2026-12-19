@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { ImportDialog } from "./io/ImportDialog";
 import { summarize } from "@/lib/summary";
 import { ContinueCarousel, ContinueGrid } from "./components/ContinueCarousel";
 import { NewButtons } from "./components/NewPiece";
@@ -15,15 +17,22 @@ export default function Home() {
   const { settings } = useSettings();
   const now = useNow();
   const list = summarize(items, settings.countSpaces);
+  const [importing, setImporting] = useState(false);
 
   return (
     <main className="page page-wide">
       <div className="page-head">
         <h1>글 쓰기</h1>
-        <Link href="/settings/" className="icon-link phone-only" aria-label="설정">
-          ⚙
-        </Link>
+        <span className="row head-actions">
+          <button className="small" onClick={() => setImporting(true)}>
+            불러오기
+          </button>
+          <Link href="/settings/" className="icon-link phone-only" aria-label="설정">
+            ⚙
+          </Link>
+        </span>
       </div>
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
       <PrivateWindowWarning />
       <BackupReminder lastBackupAt={lastBackupAt} hasItems={list.length > 0} onBackup={backup} />
 

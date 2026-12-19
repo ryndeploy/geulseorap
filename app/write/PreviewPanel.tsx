@@ -3,7 +3,7 @@
 // 미리보기: 쓴 글을 읽는 사람 눈으로 봐요. 컴퓨터/휴대폰 폭, 글자 크기 3단, 올리기용 복사.
 import { useEffect, useState } from "react";
 import { charsLabel } from "../components/format";
-import { blockText, isKind, normalize } from "./blocks";
+import { escapeHtml, postingText } from "./html";
 
 type View = "desk" | "phone";
 type Size = "s" | "m" | "l";
@@ -21,26 +21,6 @@ type Props = {
   onClose: () => void;
   say: (message: string) => void;
 };
-
-// 문단마다 한 줄로, 장면 나누기는 "* * *"로 바꾼 꾸밈 없는 글.
-export function postingText(html: string) {
-  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
-  const root = doc.body.firstElementChild;
-  if (!root) return "";
-  const lines: string[] = [];
-  for (const el of Array.from(root.children)) {
-    const tag = el.tagName.toLowerCase();
-    const kind = el.getAttribute("data-sb");
-    if (isKind(kind)) lines.push("", blockText(kind, normalize(el.getAttribute("data-sb-data") ?? "")), "");
-    else if (tag === "hr") lines.push("", "* * *", "");
-    else if (tag === "ul" || tag === "ol") {
-      for (const li of Array.from(el.children)) lines.push(`- ${(li.textContent ?? "").trim()}`);
-    } else if (tag === "blockquote") {
-      for (const p of Array.from(el.children)) lines.push(p.textContent ?? "");
-    } else lines.push(el.textContent ?? "");
-  }
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-}
 
 export function PreviewPanel({ title, html, chars, onClose, say }: Props) {
   const [view, setView] = useState<View>("desk");
@@ -126,8 +106,4 @@ export function PreviewPanel({ title, html, chars, onClose, say }: Props) {
       </div>
     </div>
   );
-}
-
-function escapeHtml(t: string) {
-  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

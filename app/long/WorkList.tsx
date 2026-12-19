@@ -9,6 +9,7 @@ import { useNewPiece } from "../components/NewPiece";
 import { countChars, useSettings } from "../components/Settings";
 import { useStorage } from "../components/StorageContext";
 import { useNow } from "../components/useNow";
+import { ImportDialog } from "../io/ImportDialog";
 
 type Sort = "updated" | "created" | "title";
 
@@ -19,6 +20,7 @@ export function WorkList() {
   const now = useNow();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("updated");
+  const [importing, setImporting] = useState(false);
 
   const works = topItems(items).filter((i): i is Work => i.kind === "long");
   const q = query.trim().toLowerCase();
@@ -32,10 +34,16 @@ export function WorkList() {
     <main className="page page-wide">
       <div className="page-head">
         <h1>장편</h1>
-        <button className="primary" onClick={() => openNew("long")}>
-          + 새 장편
-        </button>
+        <span className="row head-actions">
+          <button className="small" onClick={() => setImporting(true)}>
+            불러오기
+          </button>
+          <button className="primary" onClick={() => openNew("long")}>
+            + 새 장편
+          </button>
+        </span>
       </div>
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
       <p className="lead">여러 화로 이어지는 긴 글을 작품, 부, 화로 나눠 정리하는 서랍이에요. 작품을 누르면 부와 화 목록이 나와요.</p>
 
       {loaded && works.length === 0 ? (

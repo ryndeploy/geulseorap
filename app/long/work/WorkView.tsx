@@ -25,6 +25,8 @@ import { MoreMenu, Sheet } from "../../components/MoreMenu";
 import { countChars, useSettings } from "../../components/Settings";
 import { useStorage } from "../../components/StorageContext";
 import { useNow } from "../../components/useNow";
+import { ExportDialog } from "../../io/ExportDialog";
+import { ImportDialog } from "../../io/ImportDialog";
 
 // 이름이나 소개처럼 칸을 벗어날 때 저장하는 입력칸
 function BlurInput({
@@ -83,6 +85,7 @@ export function WorkView() {
   const now = useNow();
   const [moving, setMoving] = useState<Chapter | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [io, setIo] = useState<"export" | "import" | null>(null);
 
   const work = items.find((i): i is Work => i.id === id && i.kind === "long");
 
@@ -143,6 +146,8 @@ export function WorkView() {
 
   return (
     <main className="page page-wide">
+      {io === "export" && <ExportDialog itemId={work.id} fontPt={settings.fontPt} onClose={() => setIo(null)} say={say} />}
+      {io === "import" && <ImportDialog workId={work.id} onClose={() => setIo(null)} />}
       <div className="writer-top">
         <Link href="/long/" className="small-link">
           ← 장편
@@ -153,8 +158,13 @@ export function WorkView() {
               이어 쓰기
             </Link>
           )}
+          <button className="small hide-narrow" onClick={() => setIo("export")}>
+            내보내기
+          </button>
           <MoreMenu
             items={[
+              { label: "내보내기", onClick: () => setIo("export") },
+              { label: "파일 불러와서 뒤에 붙이기", onClick: () => setIo("import") },
               {
                 label: "작품 전체를 휴지통으로",
                 danger: true,
